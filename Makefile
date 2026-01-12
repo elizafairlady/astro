@@ -1,7 +1,8 @@
 CC = gcc
-CFLAGS = -Wall -Wextra -std=c11 `sdl2-config --cflags`
+CFLAGS = -Wall -Wextra -std=c11 `sdl2-config --cflags` -Isrc
 LDFLAGS = `sdl2-config --libs` -lSDL2_image
-OBJ = main.o
+SRC = main.c src/core/terminal.c
+OBJ = $(SRC:.c=.o)
 TARGET = roguelike
 
 all: $(TARGET)
@@ -10,7 +11,8 @@ $(TARGET): $(OBJ)
 	$(CC) $(OBJ) -o $(TARGET) $(LDFLAGS)
 
 %.o: %.c
+	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f $(OBJ) $(TARGET)
+	rm -rf $(OBJ) $(TARGET)
