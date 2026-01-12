@@ -1,7 +1,7 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -std=c11 `sdl2-config --cflags` -Isrc
 LDFLAGS = `sdl2-config --libs` -lSDL2_image
-SRC = main.c src/core/terminal.c
+SRC = main.c src/core/terminal.c src/game/game.c
 OBJ = $(SRC:.c=.o)
 TARGET = roguelike
 

@@ -1,6 +1,7 @@
 #include <SDL2/SDL.h>
 #include <stdbool.h>
 #include "core/terminal.h"
+#include "game/game.h"
 
 int main(int argc, char* argv[]) {
     (void)argc;
@@ -12,30 +13,42 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    bool quit = false;
+    GameState game;
+    game_init(&game, term.width_in_tiles, term.height_in_tiles);
+
     SDL_Event e;
 
-    SDL_Color white = {255, 255, 255, 255};
-    SDL_Color blue = {0, 0, 255, 255};
-    SDL_Color black = {0, 0, 0, 255};
-
-    while (!quit) {
+    while (game.is_running) {
         while (SDL_PollEvent(&e) != 0) {
             if (e.type == SDL_QUIT) {
-                quit = true;
+                game.is_running = false;
+            } else if (e.type == SDL_KEYDOWN) {
+                switch (e.key.keysym.sym) {
+                    case SDLK_ESCAPE:
+                        game.is_running = false;
+                        break;
+                    case SDLK_UP:
+                        game_move_player(&game, 0, -1);
+                        break;
+                    case SDLK_DOWN:
+                        game_move_player(&game, 0, 1);
+                        break;
+                    case SDLK_LEFT:
+                        game_move_player(&game, -1, 0);
+                        break;
+                    case SDLK_RIGHT:
+                        game_move_player(&game, 1, 0);
+                        break;
+                }
             }
         }
 
         terminal_clear(&term);
-
-        // Test pattern
-        for (int i = 0; i < 10; i++) {
-            terminal_put(&term, 10 + i, 10, '@', white, blue);
-        }
-
+        game_render(&game, &term);
         terminal_render(&term);
     }
 
+    game_free(&game);
     terminal_close(&term);
 
     return 0;
