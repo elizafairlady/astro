@@ -8,7 +8,7 @@ int main(int argc, char* argv[]) {
 
     Terminal term;
     // Assuming 8x12 tileset as mentioned (Dwarf Fortress style)
-    if (!terminal_init(&term, "Brogue-like Engine", 1280, 720, "res/tileset.png", 8, 12)) {
+    if (!terminal_init(&term, "Brogue-like Engine", 1280, 720, "res/curses_640x300.png", 8, 12)) {
         return 1;
     }
 
