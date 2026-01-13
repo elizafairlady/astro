@@ -43,8 +43,8 @@ void map_generate(Map* map, EntityRegistry* registry) {
         map->tiles[i].type = TILE_WALL;
         map->tiles[i].blocks_move = true;
         map->tiles[i].blocks_sight = true;
-        map->tiles[i].explored = true;
-        map->tiles[i].visible = true;
+        map->tiles[i].explored = false;
+        map->tiles[i].visible = false;
     }
 
     Rect rooms[30];

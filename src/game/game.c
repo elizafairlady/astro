@@ -1,6 +1,87 @@
 #include "game.h"
 #include "map_gen.h"
 #include <stdlib.h>
+#include <math.h>
+
+static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int max_dist, 
+                                 float start_slope, float end_slope, 
+                                 int octant, bool was_opaque);
+
+void compute_fov(GameState* state) {
+    Entity* player = NULL;
+    for (int i = 0; i < state->registry.count; i++) {
+        if (state->registry.entities[i].active && (state->registry.entities[i].components & COMP_PLAYER)) {
+            player = &state->registry.entities[i];
+            break;
+        }
+    }
+    if (!player) return;
+
+    // Reset visibility
+    for (int i = 0; i < state->map.width * state->map.height; i++) {
+        state->map.tiles[i].visible = false;
+    }
+
+    // Player's own tile is visible
+    state->map.tiles[player->y * state->map.width + player->x].visible = true;
+    state->map.tiles[player->y * state->map.width + player->x].explored = true;
+
+    // Compute 8 octants
+    for (int octant = 0; octant < 8; octant++) {
+        compute_fov_recursive(&state->map, player->x, player->y, 1, 20, 1.0, 0.0, octant, false);
+    }
+}
+
+static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int max_dist, 
+                                 float start_slope, float end_slope, 
+                                 int octant, bool was_opaque) {
+    if (dist > max_dist) return;
+
+    float next_start_slope = start_slope;
+
+    for (int i = dist; i >= 0; i--) {
+        int dx = 0, dy = 0;
+        // Octant transformation logic
+        switch(octant) {
+            case 0: dx = dist; dy = -i; break;
+            case 1: dx = i; dy = -dist; break;
+            case 2: dx = -i; dy = -dist; break;
+            case 3: dx = -dist; dy = -i; break;
+            case 4: dx = -dist; dy = i; break;
+            case 5: dx = -i; dy = dist; break;
+            case 6: dx = i; dy = dist; break;
+            case 7: dx = dist; dy = i; break;
+        }
+
+        int map_x = pc_x + dx;
+        int map_y = pc_y + dy;
+
+        if (map_x < 0 || map_x >= map->width || map_y < 0 || map_y >= map->height) continue;
+
+        float l_slope = (float)(i + 0.5) / (dist - 0.5);
+        float r_slope = (float)(i - 0.5) / (dist + 0.5);
+
+        if (start_slope < r_slope) continue;
+        if (end_slope > l_slope) break;
+
+        // Set visible
+        map->tiles[map_y * map->width + map_x].visible = true;
+        map->tiles[map_y * map->width + map_x].explored = true;
+
+        bool current_opaque = map->tiles[map_y * map->width + map_x].blocks_sight;
+
+        if (was_opaque && !current_opaque) {
+            next_start_slope = l_slope;
+        } else if (!was_opaque && current_opaque && dist < max_dist) {
+            compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, l_slope, octant, false);
+        }
+        was_opaque = current_opaque;
+    }
+
+    if (!was_opaque && dist < max_dist) {
+        compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, end_slope, octant, false);
+    }
+}
 
 void game_init(GameState* state, int width, int height) {
     state->is_running = true;
@@ -31,6 +112,9 @@ void game_init(GameState* state, int width, int height) {
 
     // Generate Map and place entities
     map_generate(&state->map, &state->registry);
+
+    // Initial FOV
+    compute_fov(state);
 }
 
 void game_free(GameState* state) {
@@ -53,6 +137,7 @@ void game_move_player(GameState* state, int dx, int dy) {
                     e->y = new_y;
                     e->energy -= ACTION_COST;
                     state->turn_count++;
+                    compute_fov(state);
                 }
             }
         }
@@ -115,13 +200,27 @@ void game_render(GameState* state, Terminal* term) {
     for (int y = 0; y < state->map.height; y++) {
         for (int x = 0; x < state->map.width; x++) {
             Tile* tile = &state->map.tiles[y * state->map.width + x];
+            
+            if (!tile->explored) {
+                terminal_put(term, x, y, ' ', (SDL_Color){0,0,0,255}, (SDL_Color){0,0,0,255});
+                continue;
+            }
+
             uint16_t glyph = ' ';
-            SDL_Color fg = {100, 100, 100, 255};
+            SDL_Color fg = {50, 50, 50, 255}; // Dim for explored
             SDL_Color bg = {0, 0, 0, 255};
+
+            if (tile->visible) {
+                fg = (SDL_Color){150, 150, 150, 255}; // Bright for visible
+            }
 
             switch (tile->type) {
                 case TILE_FLOOR: glyph = '.'; break;
-                case TILE_WALL:  glyph = '#'; fg = (SDL_Color){200, 200, 200, 255}; break;
+                case TILE_WALL:  
+                    glyph = '#'; 
+                    if (tile->visible) fg = (SDL_Color){200, 200, 200, 255};
+                    else fg = (SDL_Color){80, 80, 80, 255};
+                    break;
                 default: break;
             }
             terminal_put(term, x, y, glyph, fg, bg);
@@ -131,7 +230,10 @@ void game_render(GameState* state, Terminal* term) {
     for (int i = 0; i < state->registry.count; i++) {
         Entity* e = &state->registry.entities[i];
         if (e->active && (e->components & COMP_RENDER) && (e->components & COMP_POSITION)) {
-            terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 0});
+            // Only render entities if they are in visible tiles
+            if (state->map.tiles[e->y * state->map.width + e->x].visible) {
+                terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 0});
+            }
         }
     }
 }
