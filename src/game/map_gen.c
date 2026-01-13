@@ -208,6 +208,102 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
     }
 }
 
+static void carve_thick_line(Map* map, int x1, int y1, int x2, int y2) {
+    int x_start = x1 < x2 ? x1 : x2;
+    int x_end = x1 < x2 ? x2 : x1;
+    int y_start = y1 < y2 ? y1 : y2;
+    int y_end = y1 < y2 ? y2 : y1;
+
+    for (int y = y_start; y <= y_end; y++) {
+        for (int x = x_start; x <= x_end; x++) {
+            for (int iy = 0; iy < 2; iy++) {
+                for (int ix = 0; ix < 2; ix++) {
+                    int nx = x + ix;
+                    int ny = y + iy;
+                    if (nx >= 1 && nx < map->width - 1 && ny >= 1 && ny < map->height - 1) {
+                        int idx = ny * map->width + nx;
+                        map->tiles[idx].type = TILE_FLOOR;
+                        map->tiles[idx].blocks_move = false;
+                        map->tiles[idx].blocks_sight = false;
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
+    // Use a grid-based approach for rooms and maze connections
+    int grid_size = 10;
+    int grid_w = map->width / grid_size;
+    int grid_h = map->height / grid_size;
+    
+    Rect rooms[100];
+    int num_rooms = 0;
+
+    // Place rooms in grid cells
+    for (int gy = 0; gy < grid_h; gy++) {
+        for (int gx = 0; gx < grid_w; gx++) {
+            if (rand() % 100 < 60) {
+                int w = 4 + rand() % 4;
+                int h = 4 + rand() % 4;
+                int x = gx * grid_size + 1 + rand() % (grid_size - w - 1);
+                int y = gy * grid_size + 1 + rand() % (grid_size - h - 1);
+                
+                Rect r = {x, y, w, h};
+                apply_room_to_map(map, r);
+                rooms[num_rooms++] = r;
+
+                if (num_rooms == 1) {
+                    for (int p = 0; p < registry->count; p++) {
+                        if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
+                            registry->entities[p].x = x + w / 2;
+                            registry->entities[p].y = y + h / 2;
+                        }
+                    }
+                } else if (rand() % 100 < 30) {
+                    spawn_monsters(map, registry, x + w / 2, y + h / 2, depth);
+                }
+            }
+        }
+    }
+
+    // Connect rooms with double-wide maze-like corridors
+    for (int i = 1; i < num_rooms; i++) {
+        int x1 = rooms[i-1].x + rooms[i-1].w / 2;
+        int y1 = rooms[i-1].y + rooms[i-1].h / 2;
+        int x2 = rooms[i].x + rooms[i].w / 2;
+        int y2 = rooms[i].y + rooms[i].h / 2;
+
+        if (rand() % 2 == 0) {
+            carve_thick_line(map, x1, y1, x2, y1);
+            carve_thick_line(map, x2, y1, x2, y2);
+        } else {
+            carve_thick_line(map, x1, y1, x1, y2);
+            carve_thick_line(map, x1, y2, x2, y2);
+        }
+    }
+
+    // Roughen the walls slightly with CA
+    for (int i = 0; i < 2; i++) {
+        Tile* next_tiles = malloc(sizeof(Tile) * map->width * map->height);
+        memcpy(next_tiles, map->tiles, sizeof(Tile) * map->width * map->height);
+        for (int y = 1; y < map->height - 1; y++) {
+            for (int x = 1; x < map->width - 1; x++) {
+                int neighbors = count_wall_neighbors(map, x, y);
+                int idx = y * map->width + x;
+                if (map->tiles[idx].type == TILE_WALL && neighbors < 3) {
+                    next_tiles[idx].type = TILE_FLOOR;
+                    next_tiles[idx].blocks_move = false;
+                    next_tiles[idx].blocks_sight = false;
+                }
+            }
+        }
+        memcpy(map->tiles, next_tiles, sizeof(Tile) * map->width * map->height);
+        free(next_tiles);
+    }
+}
+
 void map_generate(Map* map, EntityRegistry* registry, int depth) {
     srand(time(NULL) + depth);
 
@@ -223,9 +319,7 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
     if (depth <= 3) {
         gen_human_outpost(map, registry, depth);
     } else if (depth <= 6) {
-        // Hybrid: Start with caves, then add some rooms
         gen_asteroid_caves(map, registry, depth);
-        // Add a few rooms on top of the caves
         for (int i = 0; i < 5; i++) {
             int w = 5 + rand() % 5;
             int h = 5 + rand() % 5;
@@ -233,6 +327,8 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
             int y = rand() % (map->height - h - 2) + 1;
             apply_room_to_map(map, (Rect){x, y, w, h});
         }
+    } else if (depth <= 9) {
+        gen_maze_outpost(map, registry, depth);
     } else {
         gen_asteroid_caves(map, registry, depth);
     }
