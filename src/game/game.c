@@ -6,9 +6,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/* --- FORWARD DECLARATIONS --- */
+static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy);
+
 /* --- CONTROLLER: AI SYSTEMS --- */
 
-static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy);
+typedef void (*AIBehavior)(GameState* state, Entity* actor);
 
 static void ai_rat(GameState* state, Entity* actor) {
     Entity* player = &state->registry.entities[0];
@@ -16,7 +19,16 @@ static void ai_rat(GameState* state, Entity* actor) {
     int dy = player->y - actor->y;
     float dist = sqrtf((float)(dx*dx + dy*dy));
 
-    if (dist <= actor->vision_radius || dist <= actor->hearing_radius) {
+    bool can_see = (dist <= actor->vision_radius) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
+    bool can_hear = (dist <= actor->hearing_radius);
+
+    if (can_see || can_hear) {
+        actor->hunt_timer = AI_PERSISTENCE;
+    } else if (actor->hunt_timer > 0) {
+        actor->hunt_timer--;
+    }
+
+    if (actor->hunt_timer > 0) {
         int step_x = (dx > 0) ? 1 : (dx < 0 ? -1 : 0);
         int step_y = (dy > 0) ? 1 : (dy < 0 ? -1 : 0);
         entity_move_or_attack(state, actor, step_x, step_y);
@@ -29,7 +41,16 @@ static void ai_spider(GameState* state, Entity* actor) {
     int dy = player->y - actor->y;
     float dist = sqrtf((float)(dx*dx + dy*dy));
 
-    if (dist <= actor->vision_radius || dist <= actor->hearing_radius) {
+    bool can_see = (dist <= actor->vision_radius) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
+    bool can_hear = (dist <= actor->hearing_radius);
+
+    if (can_see || can_hear) {
+        actor->hunt_timer = AI_PERSISTENCE;
+    } else if (actor->hunt_timer > 0) {
+        actor->hunt_timer--;
+    }
+
+    if (actor->hunt_timer > 0) {
         int target_x = player->x;
         int target_y = player->y;
         switch(player->facing) {
@@ -55,23 +76,32 @@ static void ai_demon(GameState* state, Entity* actor) {
     int dy = player->y - actor->y;
     float dist = sqrtf((float)(dx*dx + dy*dy));
 
+    bool can_see = (dist <= actor->vision_radius) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
+    if (can_see) {
+        actor->hunt_timer = AI_PERSISTENCE;
+    } else if (actor->hunt_timer > 0) {
+        actor->hunt_timer--;
+    }
+
     if (actor->timer > 0) {
         actor->timer--;
         return;
     }
 
-    if (dist <= 1.5f) {
-        entity_move_or_attack(state, actor, (dx > 0 ? 1 : (dx < 0 ? -1 : 0)), (dy > 0 ? 1 : (dy < 0 ? -1 : 0)));
-        actor->ai_state = STATE_FLEE;
-        actor->timer = 3;
-    } else if (actor->ai_state == STATE_FLEE) {
-        entity_move_or_attack(state, actor, (dx > 0 ? -1 : (dx < 0 ? 1 : 0)), (dy > 0 ? -1 : (dy < 0 ? 1 : 0)));
-        if (actor->timer <= 1) {
-            actor->ai_state = STATE_RECOVER;
-            actor->timer = 2;
+    if (actor->hunt_timer > 0) {
+        if (dist <= 1.5f) {
+            entity_move_or_attack(state, actor, (dx > 0 ? 1 : (dx < 0 ? -1 : 0)), (dy > 0 ? 1 : (dy < 0 ? -1 : 0)));
+            actor->ai_state = STATE_FLEE;
+            actor->timer = 3;
+        } else if (actor->ai_state == STATE_FLEE) {
+            entity_move_or_attack(state, actor, (dx > 0 ? -1 : (dx < 0 ? 1 : 0)), (dy > 0 ? -1 : (dy < 0 ? 1 : 0)));
+            if (actor->timer <= 1) {
+                actor->ai_state = STATE_RECOVER;
+                actor->timer = 2;
+            }
+        } else {
+            entity_move_or_attack(state, actor, (dx > 0 ? 1 : (dx < 0 ? -1 : 0)), (dy > 0 ? 1 : (dy < 0 ? -1 : 0)));
         }
-    } else {
-        entity_move_or_attack(state, actor, (dx > 0 ? 1 : (dx < 0 ? -1 : 0)), (dy > 0 ? 1 : (dy < 0 ? -1 : 0)));
     }
 }
 
@@ -81,7 +111,9 @@ static void ai_imp(GameState* state, Entity* actor) {
     int dy = player->y - actor->y;
     float dist = sqrtf((float)(dx*dx + dy*dy));
 
-    if (dist <= 8.0f && state->map.tiles[actor->y * state->map.width + actor->x].visible) {
+    bool can_see = (dist <= 8.0f) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
+
+    if (can_see) {
         if (state->registry.count < MAX_ENTITIES) {
             Entity* f = &state->registry.entities[state->registry.count++];
             f->active = true;
@@ -94,6 +126,20 @@ static void ai_imp(GameState* state, Entity* actor) {
         }
     }
 }
+
+static AIBehavior ai_table[] = {
+    [ET_PLAYER] = NULL,
+    [ET_RAT] = ai_rat,
+    [ET_SPIDER] = ai_spider,
+    [ET_DEMON] = ai_demon,
+    [ET_IMP] = ai_imp,
+    [ET_BOULDER] = NULL,
+    [ET_FIREBALL] = NULL,
+    [ET_POTION] = NULL,
+    [ET_KEY] = NULL
+};
+
+/* --- CONTROLLER: SYSTEMS --- */
 
 static void system_projectiles(GameState* state) {
     Entity* player = &state->registry.entities[0];
@@ -478,10 +524,7 @@ void game_update(GameState* state) {
             state->next_command = CMD_NONE;
             game_compute_fov(state);
         } else if (actor->components & COMP_AI) {
-            if (actor->type == ET_RAT) ai_rat(state, actor);
-            else if (actor->type == ET_SPIDER) ai_spider(state, actor);
-            else if (actor->type == ET_DEMON) ai_demon(state, actor);
-            else if (actor->type == ET_IMP) ai_imp(state, actor);
+            if (ai_table[actor->type]) ai_table[actor->type](state, actor);
             actor->energy -= ACTION_COST;
         } else {
             actor->energy -= ACTION_COST;

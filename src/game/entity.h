@@ -9,6 +9,7 @@
 #define MAX_INVENTORY 10
 #define ACTION_COST 100
 #define DEFAULT_SPEED 100
+#define AI_PERSISTENCE 10 // Number of turns an enemy will hunt after losing sight/sound
 
 typedef enum {
     DIR_UP,
@@ -73,7 +74,8 @@ typedef struct {
     int vision_radius;
     int hearing_radius;
     AIState ai_state;
-    int timer; // Cooldowns or projectile life
+    int timer;      // Cooldowns or projectile life
+    int hunt_timer; // Persistence after losing target
 
     // Inventory
     int inventory[MAX_INVENTORY]; // Indices into registry
