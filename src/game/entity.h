@@ -6,6 +6,8 @@
 #include <stdbool.h>
 
 #define MAX_ENTITIES 1000
+#define ACTION_COST 100
+#define DEFAULT_SPEED 100
 
 typedef enum {
     COMP_NONE      = 0,
@@ -31,7 +33,10 @@ typedef struct {
     int hp;
     int max_hp;
 
-    // AI/Actor data could go here
+    // Energy/Speed System
+    int energy;
+    int speed;
+
 } Entity;
 
 typedef struct {

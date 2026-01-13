@@ -5,15 +5,26 @@
 #include "entity.h"
 #include "../core/terminal.h"
 
+typedef enum {
+    CMD_NONE,
+    CMD_MOVE_UP,
+    CMD_MOVE_DOWN,
+    CMD_MOVE_LEFT,
+    CMD_MOVE_RIGHT,
+    CMD_WAIT
+} Command;
+
 typedef struct {
     Map map;
     EntityRegistry registry;
     bool is_running;
     uint32_t turn_count;
+    Command next_command;
 } GameState;
 
 void game_init(GameState* state, int width, int height);
 void game_free(GameState* state);
+void game_update(GameState* state);
 void game_move_player(GameState* state, int dx, int dy);
 void game_render(GameState* state, Terminal* term);
 

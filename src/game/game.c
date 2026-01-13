@@ -4,6 +4,7 @@
 void game_init(GameState* state, int width, int height) {
     state->is_running = true;
     state->turn_count = 0;
+    state->next_command = CMD_NONE;
     
     // Initialize Map
     state->map.width = width;
@@ -14,7 +15,7 @@ void game_init(GameState* state, int width, int height) {
         state->map.tiles[i].type = TILE_FLOOR;
         state->map.tiles[i].blocks_move = false;
         state->map.tiles[i].blocks_sight = false;
-        state->map.tiles[i].explored = true; // For now, everything is explored
+        state->map.tiles[i].explored = true; 
         state->map.tiles[i].visible = true;
     }
 
@@ -32,6 +33,8 @@ void game_init(GameState* state, int width, int height) {
     player->y = height / 2;
     player->glyph = '@';
     player->color = (SDL_Color){255, 255, 0, 255}; // Yellow
+    player->energy = 0;
+    player->speed = DEFAULT_SPEED;
 }
 
 void game_free(GameState* state) {
@@ -48,12 +51,11 @@ void game_move_player(GameState* state, int dx, int dy) {
             int new_x = e->x + dx;
             int new_y = e->y + dy;
 
-            // Bounds check
             if (new_x >= 0 && new_x < state->map.width && new_y >= 0 && new_y < state->map.height) {
-                // Collision check
                 if (!state->map.tiles[new_y * state->map.width + new_x].blocks_move) {
                     e->x = new_x;
                     e->y = new_y;
+                    e->energy -= ACTION_COST;
                     state->turn_count++;
                 }
             }
@@ -61,8 +63,46 @@ void game_move_player(GameState* state, int dx, int dy) {
     }
 }
 
+void game_update(GameState* state) {
+    bool player_needs_input = false;
+
+    while (!player_needs_input && state->is_running) {
+        for (int i = 0; i < state->registry.count; i++) {
+            Entity* e = &state->registry.entities[i];
+            if (!e->active) continue;
+
+            // If entity has enough energy to act
+            if (e->energy >= ACTION_COST) {
+                if (e->components & COMP_PLAYER) {
+                    // Process player command
+                    if (state->next_command != CMD_NONE) {
+                        switch (state->next_command) {
+                            case CMD_MOVE_UP:    game_move_player(state, 0, -1); break;
+                            case CMD_MOVE_DOWN:  game_move_player(state, 0, 1);  break;
+                            case CMD_MOVE_LEFT:  game_move_player(state, -1, 0); break;
+                            case CMD_MOVE_RIGHT: game_move_player(state, 1, 0);  break;
+                            case CMD_WAIT:       e->energy -= ACTION_COST;       break;
+                            default: break;
+                        }
+                        state->next_command = CMD_NONE;
+                    } else {
+                        // Stop simulation and wait for player input
+                        player_needs_input = true;
+                        return;
+                    }
+                } else if (e->components & COMP_AI) {
+                    // Future AI logic here
+                    e->energy -= ACTION_COST;
+                }
+            } else {
+                // Gain energy based on speed
+                e->energy += e->speed;
+            }
+        }
+    }
+}
+
 void game_render(GameState* state, Terminal* term) {
-    // 1. Render Map
     for (int y = 0; y < state->map.height; y++) {
         for (int x = 0; x < state->map.width; x++) {
             Tile* tile = &state->map.tiles[y * state->map.width + x];
@@ -71,22 +111,14 @@ void game_render(GameState* state, Terminal* term) {
             SDL_Color bg = {0, 0, 0, 255};
 
             switch (tile->type) {
-                case TILE_FLOOR:
-                    glyph = '.';
-                    break;
-                case TILE_WALL:
-                    glyph = '#';
-                    fg = (SDL_Color){200, 200, 200, 255};
-                    break;
-                default:
-                    break;
+                case TILE_FLOOR: glyph = '.'; break;
+                case TILE_WALL:  glyph = '#'; fg = (SDL_Color){200, 200, 200, 255}; break;
+                default: break;
             }
-            
             terminal_put(term, x, y, glyph, fg, bg);
         }
     }
 
-    // 2. Render Entities
     for (int i = 0; i < state->registry.count; i++) {
         Entity* e = &state->registry.entities[i];
         if (e->active && (e->components & COMP_RENDER) && (e->components & COMP_POSITION)) {

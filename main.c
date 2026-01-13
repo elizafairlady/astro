@@ -8,7 +8,6 @@ int main(int argc, char* argv[]) {
     (void)argv;
 
     Terminal term;
-    // Assuming 8x12 tileset as mentioned (Dwarf Fortress style)
     if (!terminal_init(&term, "Brogue-like Engine", 1280, 720, "res/curses_640x300.png", 8, 12)) {
         return 1;
     }
@@ -28,20 +27,26 @@ int main(int argc, char* argv[]) {
                         game.is_running = false;
                         break;
                     case SDLK_UP:
-                        game_move_player(&game, 0, -1);
+                        game.next_command = CMD_MOVE_UP;
                         break;
                     case SDLK_DOWN:
-                        game_move_player(&game, 0, 1);
+                        game.next_command = CMD_MOVE_DOWN;
                         break;
                     case SDLK_LEFT:
-                        game_move_player(&game, -1, 0);
+                        game.next_command = CMD_MOVE_LEFT;
                         break;
                     case SDLK_RIGHT:
-                        game_move_player(&game, 1, 0);
+                        game.next_command = CMD_MOVE_RIGHT;
+                        break;
+                    case SDLK_PERIOD:
+                        game.next_command = CMD_WAIT;
                         break;
                 }
             }
         }
+
+        // Process game ticks until input is needed
+        game_update(&game);
 
         terminal_clear(&term);
         game_render(&game, &term);
