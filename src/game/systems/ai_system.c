@@ -1,5 +1,6 @@
 #include "../game.h"
 #include <math.h>
+#include <stdlib.h>
 
 void system_ai_update(GameState* state, int id) {
     EntityRegistry* reg = &state->registry;

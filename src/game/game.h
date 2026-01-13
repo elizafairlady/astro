@@ -41,11 +41,21 @@ typedef struct {
     Scene current_scene;
 } GameState;
 
+// Core Lifecycle
 void game_init(GameState* state, int width, int height);
 void game_free(GameState* state);
 void game_update(GameState* state);
 void game_render(GameState* state, Terminal* term);
 void game_log(GameState* state, const char* fmt, ...);
 void game_compute_fov(GameState* state);
+
+// ECS Systems
+void system_ai_update(GameState* state, int id);
+void system_movement(GameState* state, int id, int dx, int dy);
+void system_handle_stairs(GameState* state, int p_id, bool down);
+void system_inventory_use(GameState* state);
+void system_inventory_drop(GameState* state);
+void system_projectiles(GameState* state);
+void system_tile_timers(GameState* state);
 
 #endif
