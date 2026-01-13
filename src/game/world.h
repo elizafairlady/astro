@@ -12,7 +12,8 @@ typedef enum {
     TILE_STAIRS_UP,
     TILE_BLOCKER, // Generic: Door, Forcefield, Gate
     TILE_TRIGGER, // Toggleable: Lever, Terminal
-    TILE_KEY      // Consumable: Keycard, Data-chip
+    TILE_KEY,     // Consumable: Keycard, Data-chip
+    TILE_PRESSURE_PLATE // Timed trigger
 } TileType;
 
 typedef struct {
@@ -22,6 +23,7 @@ typedef struct {
     bool blocks_move;
     bool blocks_sight;
     int link_id; // 0 if none, matches Blocker to Trigger/Key
+    int timer;   // For timed doors
 } Tile;
 
 typedef struct {

@@ -103,20 +103,38 @@ static void spawn_monsters(Map* map, EntityRegistry* registry, int x, int y, int
     m->hp = 10 + depth;
     m->max_hp = 10 + depth;
     m->facing = DIR_DOWN;
-    m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
+    m->timer = 0;
+    m->ai_state = STATE_IDLE;
 
-    if (rand() % 2 == 0) {
+    int roll = rand() % 100;
+    if (depth >= 3 && roll < 20) {
+        m->type = ET_DEMON;
+        m->glyph = 'D';
+        m->color = (SDL_Color){255, 0, 0, 255};
+        m->speed = 140;
+        m->vision_radius = 12;
+        m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
+    } else if (depth >= 3 && roll < 40) {
+        m->type = ET_IMP;
+        m->glyph = 'i';
+        m->color = (SDL_Color){255, 150, 0, 255};
+        m->speed = 90;
+        m->vision_radius = 15;
+        m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
+    } else if (roll < 70) {
         m->type = ET_RAT;
         m->glyph = 'r';
         m->color = (SDL_Color){160, 82, 45, 255};
         m->vision_radius = 10; 
         m->hearing_radius = 15;
+        m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
     } else {
         m->type = ET_SPIDER;
         m->glyph = 's';
         m->color = (SDL_Color){128, 0, 128, 255};
         m->vision_radius = 20;
         m->hearing_radius = 2;
+        m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
     }
 }
 
@@ -147,7 +165,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             apply_room_to_map(map, new_rect);
             rooms[num_rooms].rect = new_rect;
             rooms[num_rooms].connections = 0;
-            rooms[num_rooms].on_critical_path = false;
 
             if (num_rooms > 0) {
                 int prev = num_rooms - 1;
@@ -166,7 +183,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                 rooms[prev].connections++;
                 rooms[num_rooms].connections++;
             } else {
-                // Player start
                 for (int p = 0; p < registry->count; p++) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = x + w / 2;
@@ -179,23 +195,17 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
         }
     }
 
-    // Mark critical path (0 to num_rooms-1)
-    for (int i = 0; i < num_rooms; i++) rooms[i].on_critical_path = true;
-
-    // Place Stairs Down in the last room
     int sx = rooms[num_rooms-1].rect.x + rooms[num_rooms-1].rect.w / 2;
     int sy = rooms[num_rooms-1].rect.y + rooms[num_rooms-1].rect.h / 2;
     map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
 
-    // Logical Links: Only lock leaf rooms or non-critical rooms
     for (int i = 1; i < num_rooms - 1; i++) {
-        if (rooms[i].connections == 1 && rand() % 100 < 30) {
+        if (rooms[i].connections == 1 && rand() % 100 < 40) {
             int lid = next_link_id++;
-            // Lock all entrances to this room
+            // Lock entrances
             for (int ry = rooms[i].rect.y - 1; ry <= rooms[i].rect.y + rooms[i].rect.h; ry++) {
                 for (int rx = rooms[i].rect.x - 1; rx <= rooms[i].rect.x + rooms[i].rect.w; rx++) {
                     if (rx < 0 || rx >= map->width || ry < 0 || ry >= map->height) continue;
-                    // If it's a floor tile on the perimeter, it's an entrance
                     if (map->tiles[ry * map->width + rx].type == TILE_FLOOR) {
                         bool is_inside = (rx >= rooms[i].rect.x && rx < rooms[i].rect.x + rooms[i].rect.w &&
                                           ry >= rooms[i].rect.y && ry < rooms[i].rect.y + rooms[i].rect.h);
@@ -208,17 +218,27 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     }
                 }
             }
-            // Place Key or Trigger in a different room
-            int r_idx = rand() % i; // Guaranteed to be a room already generated
+            // Place Key or Pressure Plate
+            int r_idx = rand() % i;
             int tx = rooms[r_idx].rect.x + 1 + rand() % (rooms[r_idx].rect.w - 2);
             int ty = rooms[r_idx].rect.y + 1 + rand() % (rooms[r_idx].rect.h - 2);
-            map->tiles[ty * map->width + tx].type = (rand() % 2 == 0) ? TILE_KEY : TILE_TRIGGER;
-            map->tiles[ty * map->width + tx].link_id = lid;
+            if (rand() % 2 == 0) {
+                map->tiles[ty * map->width + tx].type = TILE_KEY;
+                map->tiles[ty * map->width + tx].link_id = lid;
+            } else {
+                map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
+                map->tiles[ty * map->width + tx].link_id = lid;
+                // Spawn a boulder nearby
+                if (registry->count < MAX_ENTITIES) {
+                    Entity* b = &registry->entities[registry->count++];
+                    b->active = true; b->type = ET_BOULDER;
+                    b->components = COMP_POSITION | COMP_RENDER | COMP_PUSHABLE;
+                    b->x = tx + (rand()%3-1); b->y = ty + (rand()%3-1);
+                    b->glyph = '0'; b->color = (SDL_Color){100, 100, 100, 255};
+                }
+            }
         }
-        
-        if (registry->count < MAX_ENTITIES && rand() % 100 < 40) {
-            spawn_monsters(map, registry, rooms[i].rect.x + 1, rooms[i].rect.y + 1, depth);
-        }
+        spawn_monsters(map, registry, rooms[i].rect.x + 1, rooms[i].rect.y + 1, depth);
     }
 }
 
@@ -241,7 +261,7 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
     bool player_placed = false;
     for (int y = 2; y < map->height - 2 && !player_placed; y++) {
         for (int x = 2; x < map->width - 2; x++) {
-            if (map->tiles[y * map->width + x].type == TILE_FLOOR && count_wall_neighbors(map, x, y) < 2) {
+            if (map->tiles[y * map->width + x].type == TILE_FLOOR) {
                 for (int p = 0; p < registry->count; p++) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = x;
@@ -350,29 +370,11 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
             carve_thick_line(map, x1, y1, x1, y2);
             carve_thick_line(map, x1, y2, x2, y2);
         }
-
-        if (rand() % 100 < 15) {
-            int lid = next_link_id++;
-            int bx = rooms[i].x + rooms[i].w / 2;
-            int by = rooms[i].y + rooms[i].y / 2;
-            map->tiles[by * map->width + bx].type = TILE_BLOCKER;
-            map->tiles[by * map->width + bx].blocks_move = true;
-            map->tiles[by * map->width + bx].blocks_sight = true;
-            map->tiles[by * map->width + bx].link_id = lid;
-
-            int r_idx = rand() % i;
-            int tx = rooms[r_idx].x + rand() % rooms[r_idx].w;
-            int ty = rooms[r_idx].y + rand() % rooms[r_idx].h;
-            map->tiles[ty * map->width + tx].type = TILE_KEY;
-            map->tiles[ty * map->width + tx].link_id = lid;
-        }
     }
 
-    if (num_rooms > 1) {
-        int sx = rooms[num_rooms-1].x + rooms[num_rooms-1].w / 2;
-        int sy = rooms[num_rooms-1].y + rooms[num_rooms-1].h / 2;
-        map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
-    }
+    int sx = rooms[num_rooms-1].x + rooms[num_rooms-1].w / 2;
+    int sy = rooms[num_rooms-1].y + rooms[num_rooms-1].h / 2;
+    map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
 }
 
 void map_generate(Map* map, EntityRegistry* registry, int depth) {
@@ -385,19 +387,13 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
         map->tiles[i].explored = false;
         map->tiles[i].visible = false;
         map->tiles[i].link_id = 0;
+        map->tiles[i].timer = 0;
     }
 
     if (depth <= 2) {
         gen_human_outpost(map, registry, depth);
     } else if (depth <= 5) {
         gen_asteroid_caves(map, registry, depth);
-        for (int i = 0; i < 3; i++) {
-            int w = 5 + rand() % 4;
-            int h = 5 + rand() % 4;
-            int x = rand() % (map->width - w - 2) + 1;
-            int y = rand() % (map->height - h - 2) + 1;
-            apply_room_to_map(map, (Rect){x, y, w, h});
-        }
     } else if (depth <= 8) {
         gen_maze_outpost(map, registry, depth);
     } else {

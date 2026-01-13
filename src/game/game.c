@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/* --- FORWARD DECLARATIONS --- */
+static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy);
+
 /* --- CONTROLLER: AI SYSTEMS --- */
 
 typedef void (*AIBehavior)(GameState* state, Entity* actor);
@@ -16,13 +19,10 @@ static void ai_rat(GameState* state, Entity* actor) {
     int dy = player->y - actor->y;
     float dist = sqrtf((float)(dx*dx + dy*dy));
 
-    bool can_see = (dist <= actor->vision_radius) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
-    bool can_hear = (dist <= actor->hearing_radius);
-
-    if (can_see || can_hear) {
+    if (dist <= actor->vision_radius || dist <= actor->hearing_radius) {
         int step_x = (dx > 0) ? 1 : (dx < 0 ? -1 : 0);
         int step_y = (dy > 0) ? 1 : (dy < 0 ? -1 : 0);
-        game_move_player(state, step_x, step_y); // Reusing move logic for AI
+        entity_move_or_attack(state, actor, step_x, step_y);
     }
 }
 
@@ -52,11 +52,126 @@ static void ai_spider(GameState* state, Entity* actor) {
     }
 }
 
+static void ai_demon(GameState* state, Entity* actor) {
+    Entity* player = &state->registry.entities[0];
+    int dx = player->x - actor->x;
+    int dy = player->y - actor->y;
+    float dist = sqrtf((float)(dx*dx + dy*dy));
+
+    if (actor->timer > 0) {
+        actor->timer--;
+        return;
+    }
+
+    if (dist <= 1.5f) {
+        // Strike and start fleeing
+        entity_move_or_attack(state, actor, (dx > 0 ? 1 : (dx < 0 ? -1 : 0)), (dy > 0 ? 1 : (dy < 0 ? -1 : 0)));
+        actor->ai_state = STATE_FLEE;
+        actor->timer = 3; // Steps to flee
+    } else if (actor->ai_state == STATE_FLEE) {
+        // Move away
+        entity_move_or_attack(state, actor, (dx > 0 ? -1 : (dx < 0 ? 1 : 0)), (dy > 0 ? -1 : (dy < 0 ? 1 : 0)));
+        if (actor->timer <= 1) {
+            actor->ai_state = STATE_RECOVER;
+            actor->timer = 2; // Pause ticks
+        }
+    } else {
+        // Approach
+        entity_move_or_attack(state, actor, (dx > 0 ? 1 : (dx < 0 ? -1 : 0)), (dy > 0 ? 1 : (dy < 0 ? -1 : 0)));
+    }
+}
+
+static void ai_imp(GameState* state, Entity* actor) {
+    Entity* player = &state->registry.entities[0];
+    int dx = player->x - actor->x;
+    int dy = player->y - actor->y;
+    float dist = sqrtf((float)(dx*dx + dy*dy));
+
+    if (dist <= 8.0f && state->map.tiles[actor->y * state->map.width + actor->x].visible) {
+        if (state->registry.count < MAX_ENTITIES) {
+            Entity* f = &state->registry.entities[state->registry.count++];
+            f->active = true;
+            f->type = ET_FIREBALL;
+            f->components = COMP_POSITION | COMP_RENDER | COMP_PROJECTILE;
+            f->x = actor->x; f->y = actor->y;
+            f->glyph = '*'; f->color = (SDL_Color){255, 100, 0, 255};
+            f->timer = 10; // Max life
+            game_log(state, "The Imp hurls a fireball!");
+        }
+    }
+}
+
 static AIBehavior ai_table[] = {
     [ET_PLAYER] = NULL,
     [ET_RAT] = ai_rat,
-    [ET_SPIDER] = ai_spider
+    [ET_SPIDER] = ai_spider,
+    [ET_DEMON] = ai_demon,
+    [ET_IMP] = ai_imp,
+    [ET_BOULDER] = NULL,
+    [ET_FIREBALL] = NULL
 };
+
+/* --- CONTROLLER: SYSTEMS --- */
+
+static void system_projectiles(GameState* state) {
+    Entity* player = &state->registry.entities[0];
+    for (int i = 0; i < state->registry.count; i++) {
+        Entity* e = &state->registry.entities[i];
+        if (e->active && (e->components & COMP_PROJECTILE)) {
+            int dx = (player->x > e->x) ? 1 : (player->x < e->x ? -1 : 0);
+            int dy = (player->y > e->y) ? 1 : (player->y < e->y ? -1 : 0);
+            e->x += dx; e->y += dy;
+            e->timer--;
+
+            if (e->x == player->x && e->y == player->y) {
+                player->hp -= 5;
+                game_log(state, "The fireball explodes! You take 5 dmg.");
+                e->active = false;
+                if (player->hp <= 0) state->current_scene = SCENE_GAME_OVER;
+            } else if (e->timer <= 0 || state->map.tiles[e->y * state->map.width + e->x].blocks_move) {
+                e->active = false;
+            }
+        }
+    }
+}
+
+static void system_tile_timers(GameState* state) {
+    for (int i = 0; i < state->map.width * state->map.height; i++) {
+        Tile* t = &state->map.tiles[i];
+        if (t->type == TILE_PRESSURE_PLATE) {
+            bool occupied = false;
+            for (int j = 0; j < state->registry.count; j++) {
+                Entity* e = &state->registry.entities[j];
+                if (e->active && e->x == (i % state->map.width) && e->y == (i / state->map.width)) {
+                    occupied = true;
+                    break;
+                }
+            }
+
+            if (occupied) {
+                // Open matching blockers
+                for (int k = 0; k < state->map.width * state->map.height; k++) {
+                    if (state->map.tiles[k].link_id == t->link_id && state->map.tiles[k].type == TILE_BLOCKER) {
+                        state->map.tiles[k].blocks_move = false;
+                        state->map.tiles[k].blocks_sight = false;
+                    }
+                }
+                t->timer = 3; // Reset close delay
+            } else if (t->timer > 0) {
+                t->timer--;
+                if (t->timer == 0) {
+                    // Close matching blockers
+                    for (int k = 0; k < state->map.width * state->map.height; k++) {
+                        if (state->map.tiles[k].link_id == t->link_id && state->map.tiles[k].type == TILE_BLOCKER) {
+                            state->map.tiles[k].blocks_move = true;
+                            state->map.tiles[k].blocks_sight = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /* --- CONTROLLER: INTERACTION SYSTEMS --- */
 
@@ -122,7 +237,7 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
 
     Tile* target_tile = &state->map.tiles[ny * state->map.width + nx];
 
-    // Player-specific interactions
+    // Interaction logic
     if (e->type == ET_PLAYER) {
         if (target_tile->type == TILE_STAIRS_DOWN) { handle_stairs(state, e, true); return; }
         if (target_tile->type == TILE_STAIRS_UP)   { handle_stairs(state, e, false); return; }
@@ -134,22 +249,40 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
         }
     }
 
-    // Combat System
+    // Entity Collision (Combat or Pushing)
     for (int i = 0; i < state->registry.count; i++) {
         Entity* target = &state->registry.entities[i];
-        if (target->active && target != e && target->x == nx && target->y == ny && (target->components & COMP_HEALTH)) {
-            int damage = 2;
-            target->hp -= damage;
-            game_log(state, "%s hit %s for %d dmg!", 
-                (e->type == ET_PLAYER ? "You" : "Enemy"), 
-                (target->type == ET_PLAYER ? "you" : "enemy"), damage);
-
-            if (target->hp <= 0) {
-                target->active = false;
-                game_log(state, "The %s dies!", (target->type == ET_PLAYER ? "player" : "enemy"));
-                if (target->type == ET_PLAYER) state->current_scene = SCENE_GAME_OVER;
+        if (target->active && target != e && target->x == nx && target->y == ny) {
+            
+            // Pushing System
+            if (target->components & COMP_PUSHABLE) {
+                int px = nx + dx;
+                int py = ny + dy;
+                if (px >= 0 && px < state->map.width && py >= 0 && py < state->map.height) {
+                    if (!state->map.tiles[py * state->map.width + px].blocks_move) {
+                        target->x = px; target->y = py;
+                        e->x = nx; e->y = ny;
+                        return;
+                    }
+                }
+                return;
             }
-            return;
+
+            // Combat System
+            if (target->components & COMP_HEALTH) {
+                int damage = 2;
+                target->hp -= damage;
+                game_log(state, "%s hit %s for %d dmg!", 
+                    (e->type == ET_PLAYER ? "You" : "Enemy"), 
+                    (target->type == ET_PLAYER ? "you" : "enemy"), damage);
+
+                if (target->hp <= 0) {
+                    target->active = false;
+                    game_log(state, "The %s dies!", (target->type == ET_PLAYER ? "player" : "enemy"));
+                    if (target->type == ET_PLAYER) state->current_scene = SCENE_GAME_OVER;
+                }
+                return;
+            }
         }
     }
 
@@ -206,9 +339,10 @@ static void render_map(GameState* state, Terminal* term) {
                     case TILE_WALL: glyph = '#'; fg = (SDL_Color){(Uint8)(200*factor), (Uint8)(200*factor), (Uint8)(200*factor), 255}; break;
                     case TILE_BLOCKER: glyph = t->blocks_move ? 'X' : '/'; fg = (SDL_Color){255, 0, 0, 255}; break;
                     case TILE_TRIGGER: glyph = '&'; fg = (SDL_Color){0, 255, 255, 255}; break;
+                    case TILE_PRESSURE_PLATE: glyph = '_'; fg = (SDL_Color){150, 150, 150, 255}; break;
                     case TILE_KEY: glyph = 'k'; fg = (SDL_Color){255, 255, 0, 255}; break;
-                    case TILE_STAIRS_DOWN: glyph = '>'; fg = white; break;
-                    case TILE_STAIRS_UP: glyph = '<'; fg = white; break;
+                    case TILE_STAIRS_DOWN: glyph = '>'; fg = (SDL_Color){255,255,255,255}; break;
+                    case TILE_STAIRS_UP: glyph = '<'; fg = (SDL_Color){255,255,255,255}; break;
                     default: glyph = '.'; fg = (SDL_Color){(Uint8)(150*factor), (Uint8)(150*factor), (Uint8)(150*factor), 255}; break;
                 }
             } else {
@@ -242,6 +376,8 @@ void game_update(GameState* state) {
         }
 
         if (!actor || actor->energy < ACTION_COST) {
+            system_tile_timers(state);
+            system_projectiles(state);
             for (int i = 0; i < state->registry.count; i++) {
                 if (state->registry.entities[i].active) state->registry.entities[i].energy += state->registry.entities[i].speed;
             }
@@ -266,6 +402,8 @@ void game_update(GameState* state) {
         } else if (actor->components & COMP_AI) {
             if (ai_table[actor->type]) ai_table[actor->type](state, actor);
             actor->energy -= ACTION_COST;
+        } else {
+            actor->energy -= ACTION_COST;
         }
     }
 }
@@ -277,6 +415,15 @@ void game_render(GameState* state, Terminal* term) {
     } else {
         render_map(state, term);
         render_ui(state, term);
+        
+        // Render Entities
+        for (int i = 0; i < state->registry.count; i++) {
+            Entity* e = &state->registry.entities[i];
+            if (e->active && (e->components & COMP_RENDER) && state->map.tiles[e->y * state->map.width + e->x].visible) {
+                terminal_put(term, e->x, e->y + 1, e->glyph, e->color, (SDL_Color){0,0,0,255});
+            }
+        }
+
         if (state->current_scene == SCENE_GAME_OVER) {
             draw_text(term, (term->width_in_tiles-10)/2, term->height_in_tiles/2, "GAME OVER", (SDL_Color){255,0,0,255}, (SDL_Color){0,0,0,255});
         }
@@ -302,7 +449,7 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
         int mx = pc_x + dx, my = pc_y + dy;
         if (mx < 0 || mx >= map->width || my < 0 || my >= map->height) continue;
 
-        float l_slope = (i + 0.5f) / (dist - 0.5f), r_slope = (i - 0.5f) / (dist + 0.5f);
+        float l_slope = (float)(i + 0.5f) / (float)(dist - 0.5f), r_slope = (float)(i - 0.5f) / (float)(dist + 0.5f);
         if (start_slope < r_slope) continue;
         if (end_slope > l_slope) break;
 
