@@ -26,7 +26,7 @@ static void h_line(Map* map, int x1, int x2, int y) {
 }
 
 static void v_line(Map* map, int y1, int y2, int x) {
-    int s = y1 < y2 ? y1 : y2, e = y1 < y2 ? y2 : x1;
+    int s = y1 < y2 ? y1 : y2, e = y1 < y2 ? y2 : y1;
     for (int y = s; y <= e; y++) {
         int idx = y * map->width + x;
         map->tiles[idx].type = TILE_FLOOR; map->tiles[idx].blocks_move = false; map->tiles[idx].blocks_sight = false;
