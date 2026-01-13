@@ -2,7 +2,7 @@
 #include "../map_gen.h"
 #include <stdlib.h>
 
-static void handle_trigger(GameState* state, Tile* tile) {
+void handle_trigger(GameState* state, Tile* tile) {
     int id = tile->link_id;
     bool opening = false;
     for (int i = 0; i < state->map.width * state->map.height; i++) {

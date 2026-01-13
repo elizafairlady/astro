@@ -1,6 +1,6 @@
 #include "../game.h"
 
-static void handle_trigger(GameState* state, Tile* tile);
+extern void handle_trigger(GameState* state, Tile* tile);
 
 void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
     int nx = e->x + dx;
