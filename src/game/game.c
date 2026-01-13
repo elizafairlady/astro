@@ -91,10 +91,14 @@ static void system_projectiles(GameState* state) {
             e->timer--;
 
             if (e->x == player->x && e->y == player->y) {
-                player->hp -= 5;
-                game_log(state, "The fireball explodes! You take 5 dmg.");
+                if (!player->god_mode) {
+                    player->hp -= 5;
+                    game_log(state, "The fireball explodes! You take 5 dmg.");
+                    if (player->hp <= 0) state->current_scene = SCENE_GAME_OVER;
+                } else {
+                    game_log(state, "The fireball washes over you harmlessly.");
+                }
                 e->active = false;
-                if (player->hp <= 0) state->current_scene = SCENE_GAME_OVER;
             } else if (e->timer <= 0 || state->map.tiles[e->y * state->map.width + e->x].blocks_move) {
                 e->active = false;
             }
@@ -201,6 +205,7 @@ void game_init(GameState* state, int w, int h) {
     p->active = true; p->type = ET_PLAYER; p->components = COMP_POSITION | COMP_RENDER | COMP_PLAYER | COMP_HEALTH;
     p->glyph = '@'; p->color = (SDL_Color){255,255,0,255}; p->speed = DEFAULT_SPEED; p->hp = p->max_hp = 30; p->vision_radius = 20;
     p->inventory_count = 0;
+    p->god_mode = false;
     map_generate(&state->map, &state->registry, state->depth);
     game_compute_fov(state);
 }

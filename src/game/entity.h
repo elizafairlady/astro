@@ -81,6 +81,9 @@ typedef struct {
     int inventory[MAX_INVENTORY]; // Indices into registry
     int inventory_count;
 
+    // Debug
+    bool god_mode;
+
 } Entity;
 
 typedef struct {

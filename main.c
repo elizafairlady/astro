@@ -52,6 +52,20 @@ int main(int argc, char* argv[]) {
                         case SDLK_d:
                             game.next_command = CMD_DROP;
                             break;
+                        case SDLK_0:
+                            {
+                                Entity* p = &game.registry.entities[0];
+                                p->god_mode = !p->god_mode;
+                                if (p->god_mode) {
+                                    p->vision_radius = 50;
+                                    game_log(&game, "GOD MODE ENABLED");
+                                } else {
+                                    p->vision_radius = 20;
+                                    game_log(&game, "GOD MODE DISABLED");
+                                }
+                                game.next_command = CMD_WAIT;
+                            }
+                            break;
                         case SDLK_PERIOD:
                             if (SDL_GetModState() & KMOD_SHIFT) game.next_command = CMD_STAIRS_DOWN;
                             else game.next_command = CMD_WAIT;

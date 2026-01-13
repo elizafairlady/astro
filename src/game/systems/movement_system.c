@@ -38,6 +38,10 @@ void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
                 return;
             }
             if (target->components & COMP_HEALTH) {
+                if (target->type == ET_PLAYER && target->god_mode) {
+                    return; // Invincible
+                }
+                
                 int damage = 2;
                 target->hp -= damage;
                 game_log(state, "%s hit %s for %d dmg!", (e->type == ET_PLAYER ? "You" : "Enemy"), (target->type == ET_PLAYER ? "you" : "enemy"), damage);
