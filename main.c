@@ -54,13 +54,13 @@ int main(int argc, char* argv[]) {
                             break;
                         case SDLK_0:
                             {
-                                Entity* p = &game.registry.entities[0];
-                                p->god_mode = !p->god_mode;
-                                if (p->god_mode) {
-                                    p->vision_radius = 50;
+                                int p_id = 0; 
+                                game.registry.health[p_id].god_mode = !game.registry.health[p_id].god_mode;
+                                if (game.registry.health[p_id].god_mode) {
+                                    game.registry.senses[p_id].vision = 50;
                                     game_log(&game, "GOD MODE ENABLED");
                                 } else {
-                                    p->vision_radius = 20;
+                                    game.registry.senses[p_id].vision = 20;
                                     game_log(&game, "GOD MODE DISABLED");
                                 }
                                 game.next_command = CMD_WAIT;
