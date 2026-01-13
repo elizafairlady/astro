@@ -205,7 +205,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             rooms[num_rooms].parent_index = -1;
 
             if (num_rooms > 0) {
-                // Connect to a random existing room to create branches
                 int prev = rand() % num_rooms;
                 rooms[num_rooms].parent_index = prev;
                 int x1 = rooms[prev].rect.x + rooms[prev].rect.w / 2;
@@ -223,7 +222,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                 rooms[prev].connections++;
                 rooms[num_rooms].connections++;
             } else {
-                // Player start
                 for (int p = 0; p < registry->count; p++) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = x + w / 2;
@@ -235,7 +233,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
         }
     }
 
-    // Identify Critical Path (Start room 0 to furthest room)
     int end_room_idx = num_rooms - 1;
     int curr = end_room_idx;
     while (curr != -1) {
@@ -243,24 +240,16 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
         curr = rooms[curr].parent_index;
     }
 
-    // Place Stairs Down in the end room
     int sx = rooms[end_room_idx].rect.x + rooms[end_room_idx].rect.w / 2;
     int sy = rooms[end_room_idx].rect.y + rooms[end_room_idx].rect.h / 2;
     map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
     map->tiles[sy * map->width + sx].blocks_move = false;
 
-    // Inject Puzzles
     for (int i = 1; i < num_rooms; i++) {
-        // Rule: Place a lock on the critical path to block progress
         if (rooms[i].on_critical_path && rand() % 100 < 50 && next_link_id <= 6) {
             int lid = next_link_id++;
             bool placed_blocker = false;
 
-            // Lock the entrance from parent to this room
-            int px = rooms[i].rect.x + rooms[i].rect.w / 2;
-            int py = rooms[i].rect.y + rooms[i].rect.h / 2;
-            
-            // Scan perimeter for the corridor entrance
             for (int ry = rooms[i].rect.y - 1; ry <= rooms[i].rect.y + rooms[i].rect.h; ry++) {
                 for (int rx = rooms[i].rect.x - 1; rx <= rooms[i].rect.x + rooms[i].rect.w; rx++) {
                     if (rx < 0 || rx >= map->width || ry < 0 || ry >= map->height) continue;
@@ -277,7 +266,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             }
 
             if (placed_blocker) {
-                // Find a side-branch room that is accessible BEFORE this room
                 int trigger_room_idx = -1;
                 for (int j = 0; j < num_rooms; j++) {
                     if (!rooms[j].on_critical_path && rooms[j].connections == 1) {
@@ -295,7 +283,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     } else {
                         map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
                         map->tiles[ty * map->width + tx].link_id = lid;
-                        // Spawn boulder with 3x3 clearance check
                         int bx = tx, by = ty;
                         bool found_clearance = false;
                         for (int tries = 0; tries < 10; tries++) {
@@ -315,7 +302,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             }
         }
         
-        // Spawn monsters and occasional potions
         spawn_monsters(map, registry, rooms[i].rect.x + 1, rooms[i].rect.y + 1, depth);
         if (rand() % 100 < 15) {
             spawn_item(registry, rooms[i].rect.x + 2, rooms[i].rect.y + 2, ET_POTION, 0);
@@ -324,8 +310,9 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
 }
 
 static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
+    // 1. Increase initial density to 55% for more solid "mass"
     for (int i = 0; i < map->width * map->height; i++) {
-        if (rand() % 100 < 48) {
+        if (rand() % 100 < 55) {
             map->tiles[i].type = TILE_WALL;
             map->tiles[i].blocks_move = true;
             map->tiles[i].blocks_sight = true;
@@ -337,8 +324,10 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
         map->tiles[i].link_id = 0;
     }
 
-    for (int i = 0; i < 3; i++) cellular_automata_pass(map);
+    // 2. Run 5 passes instead of 3 to create smoother, meandering tunnels
+    for (int i = 0; i < 5; i++) cellular_automata_pass(map);
 
+    // 3. Find player start
     bool player_placed = false;
     for (int y = 2; y < map->height - 2 && !player_placed; y++) {
         for (int x = 2; x < map->width - 2; x++) {
@@ -356,6 +345,7 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
         }
     }
 
+    // 4. Place Stairs Down at a distant floor
     bool stairs_placed = false;
     for (int y = map->height - 3; y > 2 && !stairs_placed; y--) {
         for (int x = map->width - 3; x > 2; x--) {
@@ -368,6 +358,7 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
         }
     }
 
+    // 5. Spawn monsters
     for (int i = 0; i < 20; i++) {
         int rx = rand() % map->width;
         int ry = rand() % map->height;
@@ -476,7 +467,16 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
     if (depth <= 2) {
         gen_human_outpost(map, registry, depth);
     } else if (depth <= 5) {
+        // Hybrid: Generate caves first
         gen_asteroid_caves(map, registry, depth);
+        // Then carve rooms on top to ensure they are clean
+        for (int i = 0; i < 3; i++) {
+            int w = 5 + rand() % 4;
+            int h = 5 + rand() % 4;
+            int x = rand() % (map->width - w - 2) + 1;
+            int y = rand() % (map->height - h - 2) + 1;
+            apply_room_to_map(map, (Rect){x, y, w, h});
+        }
     } else if (depth <= 8) {
         gen_maze_outpost(map, registry, depth);
     } else {
