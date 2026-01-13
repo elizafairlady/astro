@@ -112,6 +112,7 @@ void game_init(GameState* state, int width, int height) {
     state->is_running = true;
     state->turn_count = 0;
     state->next_command = CMD_NONE;
+    state->current_scene = SCENE_START;
     
     for (int i = 0; i < MAX_MESSAGES; i++) {
         state->messages[i][0] = '\0';
@@ -178,6 +179,9 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
             if (target->hp <= 0) {
                 target->active = false;
                 game_log(state, "The %s dies!", victim);
+                if (target->type == ET_PLAYER) {
+                    state->current_scene = SCENE_GAME_OVER;
+                }
             }
             return;
         }
@@ -190,7 +194,9 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
 }
 
 void game_update(GameState* state) {
-    while (state->is_running) {
+    if (state->current_scene != SCENE_PLAYING) return;
+
+    while (state->is_running && state->current_scene == SCENE_PLAYING) {
         Entity* actor = NULL;
         int max_energy = -1;
 
@@ -281,10 +287,26 @@ void game_update(GameState* state) {
     }
 }
 
+static void draw_text_centered(Terminal* term, int y, const char* text, SDL_Color fg, SDL_Color bg) {
+    int len = strlen(text);
+    int x = (term->width_in_tiles - len) / 2;
+    for (int i = 0; i < len; i++) {
+        terminal_put(term, x + i, y, text[i], fg, bg);
+    }
+}
+
 void game_render(GameState* state, Terminal* term) {
+    if (state->current_scene == SCENE_START) {
+        SDL_Color white = {255, 255, 255, 255};
+        SDL_Color black = {0, 0, 0, 255};
+        draw_text_centered(term, term->height_in_tiles / 2 - 1, "BROGUE-LIKE ENGINE", white, black);
+        draw_text_centered(term, term->height_in_tiles / 2 + 1, "Press any key to start", white, black);
+        return;
+    }
+
     Entity* player = NULL;
     for (int i = 0; i < state->registry.count; i++) {
-        if (state->registry.entities[i].active && (state->registry.entities[i].components & COMP_PLAYER)) {
+        if (state->registry.entities[i].components & COMP_PLAYER) {
             player = &state->registry.entities[i];
             break;
         }
@@ -307,7 +329,6 @@ void game_render(GameState* state, Terminal* term) {
     // Render map offset by 1 row for status bar
     for (int y = 0; y < state->map.height - 1; y++) {
         for (int x = 0; x < state->map.width; x++) {
-            if (y >= state->map.height) continue;
             Tile* tile = &state->map.tiles[y * state->map.width + x];
             if (!tile->explored) {
                 terminal_put(term, x, y + 1, ' ', (SDL_Color){0,0,0,255}, (SDL_Color){0,0,0,255});
@@ -364,5 +385,12 @@ void game_render(GameState* state, Terminal* term) {
         for (int j = 0; state->messages[i][j] != '\0'; j++) {
             terminal_put(term, j, msg_y, state->messages[i][j], (SDL_Color){200, 200, 200, 255}, (SDL_Color){0, 0, 0, 255});
         }
+    }
+
+    if (state->current_scene == SCENE_GAME_OVER) {
+        SDL_Color red = {255, 0, 0, 255};
+        SDL_Color black = {0, 0, 0, 255};
+        draw_text_centered(term, term->height_in_tiles / 2, " YOU DIED ", red, black);
+        draw_text_centered(term, term->height_in_tiles / 2 + 1, " Press any key to restart ", red, black);
     }
 }

@@ -9,6 +9,12 @@
 #define MSG_LEN 80
 
 typedef enum {
+    SCENE_START,
+    SCENE_PLAYING,
+    SCENE_GAME_OVER
+} Scene;
+
+typedef enum {
     CMD_NONE,
     CMD_MOVE_UP,
     CMD_MOVE_DOWN,
@@ -24,6 +30,7 @@ typedef struct {
     uint32_t turn_count;
     Command next_command;
     char messages[MAX_MESSAGES][MSG_LEN];
+    Scene current_scene;
 } GameState;
 
 void game_init(GameState* state, int width, int height);

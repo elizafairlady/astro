@@ -22,25 +22,31 @@ int main(int argc, char* argv[]) {
             if (e.type == SDL_QUIT) {
                 game.is_running = false;
             } else if (e.type == SDL_KEYDOWN) {
-                switch (e.key.keysym.sym) {
-                    case SDLK_ESCAPE:
-                        game.is_running = false;
-                        break;
-                    case SDLK_UP:
-                        game.next_command = CMD_MOVE_UP;
-                        break;
-                    case SDLK_DOWN:
-                        game.next_command = CMD_MOVE_DOWN;
-                        break;
-                    case SDLK_LEFT:
-                        game.next_command = CMD_MOVE_LEFT;
-                        break;
-                    case SDLK_RIGHT:
-                        game.next_command = CMD_MOVE_RIGHT;
-                        break;
-                    case SDLK_PERIOD:
-                        game.next_command = CMD_WAIT;
-                        break;
+                if (game.current_scene == SCENE_START || game.current_scene == SCENE_GAME_OVER) {
+                    game_free(&game);
+                    game_init(&game, term.width_in_tiles, term.height_in_tiles);
+                    game.current_scene = SCENE_PLAYING;
+                } else if (game.current_scene == SCENE_PLAYING) {
+                    switch (e.key.keysym.sym) {
+                        case SDLK_ESCAPE:
+                            game.is_running = false;
+                            break;
+                        case SDLK_UP:
+                            game.next_command = CMD_MOVE_UP;
+                            break;
+                        case SDLK_DOWN:
+                            game.next_command = CMD_MOVE_DOWN;
+                            break;
+                        case SDLK_LEFT:
+                            game.next_command = CMD_MOVE_LEFT;
+                            break;
+                        case SDLK_RIGHT:
+                            game.next_command = CMD_MOVE_RIGHT;
+                            break;
+                        case SDLK_PERIOD:
+                            game.next_command = CMD_WAIT;
+                            break;
+                    }
                 }
             }
         }
