@@ -103,12 +103,15 @@ static void system_projectiles(GameState* state) {
 }
 
 static void system_tile_timers(GameState* state) {
+    // 1. Determine which link_ids are currently active
+    bool pressed[MAX_ENTITIES] = {0};
+
     for (int i = 0; i < state->map.width * state->map.height; i++) {
         Tile* t = &state->map.tiles[i];
         if (t->type == TILE_PRESSURE_PLATE) {
-            bool occupied = false;
             int tx = i % state->map.width;
             int ty = i / state->map.width;
+            bool occupied = false;
 
             for (int j = 0; j < state->registry.count; j++) {
                 Entity* e = &state->registry.entities[j];
@@ -119,23 +122,25 @@ static void system_tile_timers(GameState* state) {
             }
 
             if (occupied) {
+                pressed[t->link_id] = true;
                 t->timer = 2; // Hold open for 2 ticks after stepping off
-                for (int k = 0; k < state->map.width * state->map.height; k++) {
-                    if (state->map.tiles[k].link_id == t->link_id && state->map.tiles[k].type == TILE_BLOCKER) {
-                        state->map.tiles[k].blocks_move = false;
-                        state->map.tiles[k].blocks_sight = false;
-                    }
-                }
             } else if (t->timer > 0) {
+                pressed[t->link_id] = true;
                 t->timer--;
-                if (t->timer == 0) {
-                    for (int k = 0; k < state->map.width * state->map.height; k++) {
-                        if (state->map.tiles[k].link_id == t->link_id && state->map.tiles[k].type == TILE_BLOCKER) {
-                            state->map.tiles[k].blocks_move = true;
-                            state->map.tiles[k].blocks_sight = true;
-                        }
-                    }
-                }
+            }
+        }
+    }
+
+    // 2. Apply the active states to all matching blockers
+    for (int i = 0; i < state->map.width * state->map.height; i++) {
+        Tile* t = &state->map.tiles[i];
+        if (t->type == TILE_BLOCKER && t->link_id > 0) {
+            if (pressed[t->link_id]) {
+                t->blocks_move = false;
+                t->blocks_sight = false;
+            } else {
+                t->blocks_move = true;
+                t->blocks_sight = true;
             }
         }
     }
