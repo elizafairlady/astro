@@ -17,6 +17,31 @@ void system_tile_timers(GameState* state);
 
 /* --- CORE ENGINE LOGIC --- */
 
+const char* game_get_link_color_name(int link_id) {
+    switch (link_id) {
+        case 1: return "Red";
+        case 2: return "Blue";
+        case 3: return "Green";
+        case 4: return "Yellow";
+        case 5: return "Magenta";
+        case 6: return "Cyan";
+        default: return "Gray";
+    }
+}
+
+SDL_Color game_get_link_color(int link_id) {
+    SDL_Color colors[] = {
+        {255, 50, 50, 255},   // 1: Red
+        {50, 100, 255, 255},  // 2: Blue
+        {50, 255, 50, 255},   // 3: Green
+        {255, 255, 50, 255},  // 4: Yellow
+        {255, 50, 255, 255},  // 5: Magenta
+        {50, 255, 255, 255}   // 6: Cyan
+    };
+    if (link_id >= 1 && link_id <= 6) return colors[link_id - 1];
+    return (SDL_Color){200, 200, 200, 255};
+}
+
 void game_update(GameState* state) {
     if (state->current_scene == SCENE_INVENTORY) {
         int p_id = 0; // Player is always 0

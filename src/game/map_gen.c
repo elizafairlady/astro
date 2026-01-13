@@ -1,4 +1,5 @@
 #include "map_gen.h"
+#include "game.h"
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
@@ -25,7 +26,7 @@ static void h_line(Map* map, int x1, int x2, int y) {
 }
 
 static void v_line(Map* map, int y1, int y2, int x) {
-    int s = y1 < y2 ? y1 : y2, e = y1 < y2 ? y2 : y1;
+    int s = y1 < y2 ? y1 : y2, e = y1 < y2 ? y2 : x1;
     for (int y = s; y <= e; y++) {
         int idx = y * map->width + x;
         map->tiles[idx].type = TILE_FLOOR; map->tiles[idx].blocks_move = false; map->tiles[idx].blocks_sight = false;
@@ -54,7 +55,12 @@ static void spawn_entity(EntityRegistry* reg, int x, int y, EntityType type, int
     switch(type) {
         case ET_RAT: reg->render[id] = (Render){'r', {160,82,45,255}}; reg->mask[id] |= COMP_AI | COMP_HEALTH | COMP_ENERGY | COMP_SENSES; reg->health[id] = (Health){10,10,0}; reg->energy[id] = (Energy){0,80}; reg->senses[id] = (Senses){10,15,0}; reg->ai[id].type = ET_RAT; break;
         case ET_POTION: reg->render[id] = (Render){'!', {255,0,255,255}}; reg->mask[id] |= COMP_ITEM; reg->ai[id].type = ET_POTION; break;
-        case ET_KEY: reg->render[id] = (Render){'k', {255,255,0,255}}; reg->mask[id] |= COMP_ITEM; reg->ai[id].type = ET_KEY; reg->ai[id].timer = link_id; break;
+        case ET_KEY: 
+            reg->render[id] = (Render){'k', game_get_link_color(link_id)}; 
+            reg->mask[id] |= COMP_ITEM; 
+            reg->ai[id].type = ET_KEY; 
+            reg->ai[id].timer = link_id; 
+            break;
         case ET_BOULDER: reg->render[id] = (Render){'0', {100,100,100,255}}; reg->mask[id] |= COMP_PUSHABLE; break;
         default: break;
     }
@@ -102,15 +108,20 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
                 }
             }
             
-            int key_room = -1;
-            for (int j = 1; j < i; j++) {
+            int valid_side_rooms[30];
+            int valid_count = 0;
+            for (int j = 1; j < num; j++) {
                 if (!rooms[j].on_critical_path) {
-                    key_room = j;
-                    if (rand()%2 == 0) break;
+                    valid_side_rooms[valid_count++] = j;
                 }
             }
 
-            if (key_room == -1) key_room = (rooms[i].parent_index == 0) ? i : rooms[i].parent_index;
+            int key_room = -1;
+            if (valid_count > 0) {
+                key_room = valid_side_rooms[rand() % valid_count];
+            } else {
+                key_room = (rooms[i].parent_index == 0) ? i : rooms[i].parent_index;
+            }
 
             int kx = rooms[key_room].rect.x + 1 + (rand() % (rooms[key_room].rect.w - 2));
             int ky = rooms[key_room].rect.y + 1 + (rand() % (rooms[key_room].rect.h - 2));

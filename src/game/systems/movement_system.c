@@ -52,7 +52,11 @@ void system_movement(GameState* state, int id, int dx, int dy) {
                     if (reg->inv[id].count < 10) {
                         reg->inv[id].items[reg->inv[id].count++] = i;
                         reg->active[i] = false;
-                        game_log(state, "You picked up an item.");
+                        if (reg->ai[i].type == ET_KEY) {
+                            game_log(state, "Picked up %s Keycard.", game_get_link_color_name(reg->ai[i].timer));
+                        } else {
+                            game_log(state, "You picked up an item.");
+                        }
                     }
                 }
             }

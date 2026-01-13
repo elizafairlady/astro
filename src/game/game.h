@@ -58,4 +58,8 @@ void system_inventory_drop(GameState* state);
 void system_projectiles(GameState* state);
 void system_tile_timers(GameState* state);
 
+// Helpers
+const char* game_get_link_color_name(int link_id);
+SDL_Color game_get_link_color(int link_id);
+
 #endif
