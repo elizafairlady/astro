@@ -240,7 +240,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
         curr = rooms[curr].parent_index;
     }
 
-    // Pool side rooms for puzzle distribution
     int side_rooms[30];
     int side_room_count = 0;
     for (int i = 1; i < num_rooms - 1; i++) {
@@ -248,7 +247,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             side_rooms[side_room_count++] = i;
         }
     }
-    // Shuffle side rooms
     for (int i = 0; i < side_room_count; i++) {
         int target = rand() % side_room_count;
         int temp = side_rooms[i];
@@ -264,7 +262,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
     int current_side_room_ptr = 0;
 
     for (int i = 1; i < num_rooms; i++) {
-        // Place a lock on the critical path
         if (rooms[i].on_critical_path && rand() % 100 < 50 && next_link_id <= 6 && current_side_room_ptr < side_room_count) {
             int lid = next_link_id++;
             bool placed_blocker = false;
@@ -285,7 +282,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             }
 
             if (placed_blocker) {
-                // Use a unique side room for the trigger
                 int r_idx = side_rooms[current_side_room_ptr++];
                 int tx = rooms[r_idx].rect.x + 1 + rand() % (rooms[r_idx].rect.w - 2);
                 int ty = rooms[r_idx].rect.y + 1 + rand() % (rooms[r_idx].rect.h - 2);
@@ -296,7 +292,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
                     map->tiles[ty * map->width + tx].link_id = lid;
                     
-                    // Place boulder in a different side room if possible, or at least a safe spot
                     int b_room_idx = (current_side_room_ptr < side_room_count) ? side_rooms[current_side_room_ptr++] : r_idx;
                     int bx = 0, by = 0;
                     bool found_clearance = false;
@@ -415,8 +410,8 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
     for (int gy = 0; gy < grid_h; gy++) {
         for (int gx = 0; gx < grid_w; gx++) {
             if (rand() % 100 < 60) {
-                int w = 4 + rand() % 4;
-                int h = 4 + rand() % 4;
+                int w = 5 + rand() % 4;
+                int h = 5 + rand() % 4;
                 int x = gx * grid_size + 1 + rand() % (grid_size - w - 1);
                 int y = gy * grid_size + 1 + rand() % (grid_size - h - 1);
                 
@@ -439,18 +434,37 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
         }
     }
 
-    for (int i = 1; i < num_rooms; i++) {
-        int x1 = rooms[i-1].x + rooms[i-1].w / 2;
-        int y1 = rooms[i-1].y + rooms[i-1].h / 2;
-        int x2 = rooms[i].x + rooms[i].w / 2;
-        int y2 = rooms[i].y + rooms[i].h / 2;
+    // Recursive Backtracking to connect the grid cells
+    bool* visited = calloc(num_rooms, sizeof(bool));
+    int* stack = malloc(num_rooms * sizeof(int));
+    int top = 0;
 
-        if (rand() % 2 == 0) {
-            carve_thick_line(map, x1, y1, x2, y1);
-            carve_thick_line(map, x2, y1, x2, y2);
-        } else {
-            carve_thick_line(map, x1, y1, x1, y2);
-            carve_thick_line(map, x1, y2, x2, y2);
+    if (num_rooms > 0) {
+        stack[top++] = 0;
+        visited[0] = true;
+
+        while (top > 0) {
+            int curr = stack[top - 1];
+            int neighbors[100];
+            int n_count = 0;
+
+            for (int i = 0; i < num_rooms; i++) {
+                if (visited[i]) continue;
+                int dx = abs(rooms[i].x / grid_size - rooms[curr].x / grid_size);
+                int dy = abs(rooms[i].y / grid_size - rooms[curr].y / grid_size);
+                if ((dx == 1 && dy == 0) || (dx == 0 && dy == 1)) {
+                    neighbors[n_count++] = i;
+                }
+            }
+
+            if (n_count > 0) {
+                int next = neighbors[rand() % n_count];
+                carve_thick_line(map, rooms[curr].x + 2, rooms[curr].y + 2, rooms[next].x + 2, rooms[next].y + 2);
+                visited[next] = true;
+                stack[top++] = next;
+            } else {
+                top--;
+            }
         }
     }
 
@@ -458,6 +472,9 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
     int sy = rooms[num_rooms-1].y + rooms[num_rooms-1].h / 2;
     map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
     map->tiles[sy * map->width + sx].blocks_move = false;
+
+    free(visited);
+    free(stack);
 }
 
 void map_generate(Map* map, EntityRegistry* registry, int depth) {
@@ -478,16 +495,17 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
     } else if (depth <= 5) {
         gen_asteroid_caves(map, registry, depth);
         for (int i = 0; i < 3; i++) {
-            int w = 5 + rand() % 4;
-            int h = 5 + rand() % 4;
-            int x = rand() % (map->width - w - 2) + 1;
-            int y = rand() % (map->height - h - 2) + 1;
+            int w = 6, h = 6;
+            int x = 5 + rand() % (map->width - 15);
+            int y = 5 + rand() % (map->height - 15);
             apply_room_to_map(map, (Rect){x, y, w, h});
+            int conn_x = x + w/2;
+            int conn_y = y + h/2;
+            map->tiles[conn_y * map->width + conn_x].type = TILE_FLOOR;
+            map->tiles[conn_y * map->width + conn_x].blocks_move = false;
         }
-    } else if (depth <= 8) {
-        gen_maze_outpost(map, registry, depth);
     } else {
-        gen_asteroid_caves(map, registry, depth);
+        gen_maze_outpost(map, registry, depth);
     }
 
     for (int i = 0; i < registry->count; i++) {
