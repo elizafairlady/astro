@@ -6,12 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* --- FORWARD DECLARATIONS --- */
-static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy);
-
 /* --- CONTROLLER: AI SYSTEMS --- */
 
-typedef void (*AIBehavior)(GameState* state, Entity* actor);
+static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy);
 
 static void ai_rat(GameState* state, Entity* actor) {
     Entity* player = &state->registry.entities[0];
@@ -98,20 +95,6 @@ static void ai_imp(GameState* state, Entity* actor) {
     }
 }
 
-static AIBehavior ai_table[] = {
-    [ET_PLAYER] = NULL,
-    [ET_RAT] = ai_rat,
-    [ET_SPIDER] = ai_spider,
-    [ET_DEMON] = ai_demon,
-    [ET_IMP] = ai_imp,
-    [ET_BOULDER] = NULL,
-    [ET_FIREBALL] = NULL,
-    [ET_POTION] = NULL,
-    [ET_KEY] = NULL
-};
-
-/* --- CONTROLLER: SYSTEMS --- */
-
 static void system_projectiles(GameState* state) {
     Entity* player = &state->registry.entities[0];
     for (int i = 0; i < state->registry.count; i++) {
@@ -170,8 +153,6 @@ static void system_tile_timers(GameState* state) {
     }
 }
 
-/* --- CONTROLLER: INTERACTION SYSTEMS --- */
-
 static void handle_trigger(GameState* state, Tile* tile) {
     int id = tile->link_id;
     bool opening = false;
@@ -228,14 +209,13 @@ static void system_inventory_use(GameState* state) {
         p->hp = (p->hp + 10 > p->max_hp) ? p->max_hp : p->hp + 10;
         game_log(state, "You drink a health potion. You feel better.");
     } else if (item->type == ET_KEY) {
-        // Check if standing near a matching blocker
         bool used = false;
         for (int dy = -1; dy <= 1; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 int nx = p->x + dx, ny = p->y + dy;
                 if (nx < 0 || nx >= state->map.width || ny < 0 || ny >= state->map.height) continue;
                 Tile* t = &state->map.tiles[ny * state->map.width + nx];
-                if (t->type == TILE_BLOCKER && t->link_id == item->timer) { // Using timer as link_id for items
+                if (t->type == TILE_BLOCKER && t->link_id == item->timer) {
                     game_log(state, "You use the keycard. Security locks disengaged.");
                     for (int i = 0; i < state->map.width * state->map.height; i++) {
                         if (state->map.tiles[i].link_id == t->link_id && state->map.tiles[i].type == TILE_BLOCKER) {
@@ -256,7 +236,6 @@ static void system_inventory_use(GameState* state) {
         }
     }
 
-    // Remove from inventory
     for (int i = state->inventory_cursor; i < p->inventory_count - 1; i++) {
         p->inventory[i] = p->inventory[i+1];
     }
@@ -284,8 +263,6 @@ static void system_inventory_drop(GameState* state) {
     if (state->inventory_cursor >= p->inventory_count && p->inventory_count > 0) state->inventory_cursor--;
     state->current_scene = SCENE_PLAYING;
 }
-
-/* --- CONTROLLER: MOVEMENT & COMBAT --- */
 
 static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
     int nx = e->x + dx;
@@ -340,7 +317,6 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
         e->x = nx;
         e->y = ny;
         
-        // Item Pickup
         if (e->type == ET_PLAYER) {
             for (int i = 0; i < state->registry.count; i++) {
                 Entity* item = &state->registry.entities[i];
@@ -357,8 +333,6 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
         }
     }
 }
-
-/* --- VIEW: RENDERING HELPERS --- */
 
 static void draw_text(Terminal* term, int x, int y, const char* text, SDL_Color fg, SDL_Color bg) {
     for (int i = 0; text[i] != '\0'; i++) {
@@ -451,8 +425,6 @@ static void render_inventory(GameState* state, Terminal* term) {
     draw_text(term, win_x + 1, win_h + win_y - 2, "(w) Use  (d) Drop  (i) Close", gray, (SDL_Color){20, 20, 20, 255});
 }
 
-/* --- CORE ENGINE LOGIC --- */
-
 void game_update(GameState* state) {
     if (state->current_scene == SCENE_INVENTORY) {
         Entity* p = &state->registry.entities[0];
@@ -506,7 +478,10 @@ void game_update(GameState* state) {
             state->next_command = CMD_NONE;
             game_compute_fov(state);
         } else if (actor->components & COMP_AI) {
-            if (ai_table[actor->type]) ai_table[actor->type](state, actor);
+            if (actor->type == ET_RAT) ai_rat(state, actor);
+            else if (actor->type == ET_SPIDER) ai_spider(state, actor);
+            else if (actor->type == ET_DEMON) ai_demon(state, actor);
+            else if (actor->type == ET_IMP) ai_imp(state, actor);
             actor->energy -= ACTION_COST;
         } else {
             actor->energy -= ACTION_COST;
