@@ -82,41 +82,40 @@ static void cellular_automata_pass(Map* map) {
     free(next_tiles);
 }
 
-void map_generate(Map* map, EntityRegistry* registry, int depth) {
-    srand(time(NULL) + depth);
+static void spawn_monsters(Map* map, EntityRegistry* registry, int x, int y, int depth) {
+    if (registry->count >= MAX_ENTITIES) return;
+    
+    Entity* m = &registry->entities[registry->count++];
+    m->active = true;
+    m->x = x;
+    m->y = y;
+    m->energy = 0;
+    m->speed = 80 + (depth * 2);
+    m->hp = 10 + depth;
+    m->max_hp = 10 + depth;
+    m->facing = DIR_DOWN;
+    m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
 
-    // Fill with walls
-    for (int i = 0; i < map->width * map->height; i++) {
-        map->tiles[i].type = TILE_WALL;
-        map->tiles[i].blocks_move = true;
-        map->tiles[i].blocks_sight = true;
-        map->tiles[i].explored = false;
-        map->tiles[i].visible = false;
+    if (rand() % 2 == 0) {
+        m->type = ET_RAT;
+        m->glyph = 'r';
+        m->color = (SDL_Color){160, 82, 45, 255};
+        m->vision_radius = 10; 
+        m->hearing_radius = 15;
+    } else {
+        m->type = ET_SPIDER;
+        m->glyph = 's';
+        m->color = (SDL_Color){128, 0, 128, 255};
+        m->vision_radius = 20;
+        m->hearing_radius = 2;
     }
+}
 
+static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
     Rect rooms[30];
     int num_rooms = 0;
 
-    // Pass 1: Base Layout
-    if (depth >= 5) {
-        // Deeper: Cellular Automata for organic caves
-        for (int i = 0; i < map->width * map->height; i++) {
-            if (rand() % 100 < 45) {
-                map->tiles[i].type = TILE_WALL;
-                map->tiles[i].blocks_move = true;
-                map->tiles[i].blocks_sight = true;
-            } else {
-                map->tiles[i].type = TILE_FLOOR;
-                map->tiles[i].blocks_move = false;
-                map->tiles[i].blocks_sight = false;
-            }
-        }
-        for (int i = 0; i < 5; i++) cellular_automata_pass(map);
-    }
-
-    // Pass 2: Human Structures (Rooms)
-    int max_rooms = (depth < 5) ? 30 : 10;
-    for (int i = 0; i < max_rooms; i++) {
+    for (int i = 0; i < 30; i++) {
         int w = 6 + rand() % 7;
         int h = 6 + rand() % 7;
         int x = rand() % (map->width - w - 2) + 1;
@@ -136,7 +135,7 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
 
         if (!intersects) {
             apply_room_to_map(map, new_room);
-            if (num_rooms > 0 && depth < 8) {
+            if (num_rooms > 0) {
                 int prev_x = rooms[num_rooms - 1].x + rooms[num_rooms - 1].w / 2;
                 int prev_y = rooms[num_rooms - 1].y + rooms[num_rooms - 1].h / 2;
                 int curr_x = new_room.x + new_room.w / 2;
@@ -148,48 +147,93 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
                     v_line(map, prev_y, curr_y, prev_x);
                     h_line(map, prev_x, curr_x, curr_y);
                 }
+            } else {
+                // Place player in first room
+                for (int p = 0; p < registry->count; p++) {
+                    if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
+                        registry->entities[p].x = new_room.x + new_room.w / 2;
+                        registry->entities[p].y = new_room.y + new_room.h / 2;
+                    }
+                }
+            }
+
+            if (num_rooms > 0 && rand() % 100 < 40) {
+                spawn_monsters(map, registry, new_room.x + rand() % new_room.w, new_room.y + rand() % new_room.h, depth);
             }
             rooms[num_rooms++] = new_room;
         }
     }
+}
 
-    // Pass 3: Spawning
-    if (num_rooms > 0) {
-        for (int i = 0; i < registry->count; i++) {
-            if (registry->entities[i].active && (registry->entities[i].components & COMP_PLAYER)) {
-                registry->entities[i].x = rooms[0].x + rooms[0].w / 2;
-                registry->entities[i].y = rooms[0].y + rooms[0].h / 2;
+static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
+    for (int i = 0; i < map->width * map->height; i++) {
+        if (rand() % 100 < 45) {
+            map->tiles[i].type = TILE_WALL;
+            map->tiles[i].blocks_move = true;
+            map->tiles[i].blocks_sight = true;
+        } else {
+            map->tiles[i].type = TILE_FLOOR;
+            map->tiles[i].blocks_move = false;
+            map->tiles[i].blocks_sight = false;
+        }
+    }
+
+    for (int i = 0; i < 5; i++) cellular_automata_pass(map);
+
+    // Find a valid floor for the player
+    bool player_placed = false;
+    for (int y = 1; y < map->height - 1 && !player_placed; y++) {
+        for (int x = 1; x < map->width - 1; x++) {
+            if (map->tiles[y * map->width + x].type == TILE_FLOOR) {
+                for (int p = 0; p < registry->count; p++) {
+                    if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
+                        registry->entities[p].x = x;
+                        registry->entities[p].y = y;
+                        player_placed = true;
+                        break;
+                    }
+                }
                 break;
             }
         }
+    }
 
-        for (int r = 1; r < num_rooms; r++) {
-            if (registry->count < MAX_ENTITIES && rand() % 100 < 40) {
-                Entity* m = &registry->entities[registry->count++];
-                m->active = true;
-                m->x = rooms[r].x + rand() % rooms[r].w;
-                m->y = rooms[r].y + rand() % rooms[r].h;
-                m->energy = 0;
-                m->speed = 80 + (depth * 2);
-                m->hp = 10 + depth;
-                m->max_hp = 10 + depth;
-                m->facing = DIR_DOWN;
-                m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
-
-                if (rand() % 2 == 0) {
-                    m->type = ET_RAT;
-                    m->glyph = 'r';
-                    m->color = (SDL_Color){160, 82, 45, 255};
-                    m->vision_radius = 10; 
-                    m->hearing_radius = 15;
-                } else {
-                    m->type = ET_SPIDER;
-                    m->glyph = 's';
-                    m->color = (SDL_Color){128, 0, 128, 255};
-                    m->vision_radius = 20;
-                    m->hearing_radius = 2;
-                }
-            }
+    // Randomly spawn monsters on floors
+    for (int i = 0; i < 15; i++) {
+        int rx = rand() % map->width;
+        int ry = rand() % map->height;
+        if (map->tiles[ry * map->width + rx].type == TILE_FLOOR) {
+            spawn_monsters(map, registry, rx, ry, depth);
         }
+    }
+}
+
+void map_generate(Map* map, EntityRegistry* registry, int depth) {
+    srand(time(NULL) + depth);
+
+    // Reset map to walls
+    for (int i = 0; i < map->width * map->height; i++) {
+        map->tiles[i].type = TILE_WALL;
+        map->tiles[i].blocks_move = true;
+        map->tiles[i].blocks_sight = true;
+        map->tiles[i].explored = false;
+        map->tiles[i].visible = false;
+    }
+
+    if (depth <= 3) {
+        gen_human_outpost(map, registry, depth);
+    } else if (depth <= 6) {
+        // Hybrid: Start with caves, then add some rooms
+        gen_asteroid_caves(map, registry, depth);
+        // Add a few rooms on top of the caves
+        for (int i = 0; i < 5; i++) {
+            int w = 5 + rand() % 5;
+            int h = 5 + rand() % 5;
+            int x = rand() % (map->width - w - 2) + 1;
+            int y = rand() % (map->height - h - 2) + 1;
+            apply_room_to_map(map, (Rect){x, y, w, h});
+        }
+    } else {
+        gen_asteroid_caves(map, registry, depth);
     }
 }
