@@ -143,15 +143,21 @@ static void spawn_item(EntityRegistry* registry, int x, int y, EntityType type, 
     Entity* item = &registry->entities[registry->count++];
     item->active = true;
     item->type = type;
-    item->components = COMP_POSITION | COMP_RENDER | COMP_ITEM;
     item->x = x; item->y = y;
     item->timer = link_id; // Use timer to store link_id for keys
+    
     if (type == ET_POTION) {
+        item->components = COMP_POSITION | COMP_RENDER | COMP_ITEM;
         item->glyph = '!';
         item->color = (SDL_Color){255, 0, 255, 255};
-    } else {
+    } else if (type == ET_KEY) {
+        item->components = COMP_POSITION | COMP_RENDER | COMP_ITEM;
         item->glyph = 'k';
         item->color = (SDL_Color){255, 255, 0, 255};
+    } else if (type == ET_BOULDER) {
+        item->components = COMP_POSITION | COMP_RENDER | COMP_PUSHABLE;
+        item->glyph = '0';
+        item->color = (SDL_Color){100, 100, 100, 255};
     }
 }
 
@@ -217,37 +223,44 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
     map->tiles[sy * map->width + sx].blocks_move = false;
 
     for (int i = 1; i < num_rooms - 1; i++) {
-        if (rooms[i].connections == 1 && rand() % 100 < 40) {
+        // Force at least one prefab on early floors, otherwise 40% chance
+        bool force_first = (i == 1 && depth == 1);
+        if (force_first || rand() % 100 < 40) {
             int lid = next_link_id++;
+            bool placed_blocker = false;
+
+            // Scan perimeter to lock ALL exits
             for (int ry = rooms[i].rect.y - 1; ry <= rooms[i].rect.y + rooms[i].rect.h; ry++) {
                 for (int rx = rooms[i].rect.x - 1; rx <= rooms[i].rect.x + rooms[i].rect.w; rx++) {
                     if (rx < 0 || rx >= map->width || ry < 0 || ry >= map->height) continue;
-                    if (map->tiles[ry * map->width + rx].type == TILE_FLOOR) {
-                        bool is_inside = (rx >= rooms[i].rect.x && rx < rooms[i].rect.x + rooms[i].rect.w &&
-                                          ry >= rooms[i].rect.y && ry < rooms[i].rect.y + rooms[i].rect.h);
-                        if (!is_inside) {
-                            map->tiles[ry * map->width + rx].type = TILE_BLOCKER;
-                            map->tiles[ry * map->width + rx].blocks_move = true;
-                            map->tiles[ry * map->width + rx].blocks_sight = true;
-                            map->tiles[ry * map->width + rx].link_id = lid;
-                        }
+                    
+                    // Check if this is a perimeter tile (not inside the room)
+                    bool is_inside = (rx >= rooms[i].rect.x && rx < rooms[i].rect.x + rooms[i].rect.w &&
+                                      ry >= rooms[i].rect.y && ry < rooms[i].rect.y + rooms[i].rect.h);
+                    
+                    if (!is_inside && map->tiles[ry * map->width + rx].type == TILE_FLOOR) {
+                        map->tiles[ry * map->width + rx].type = TILE_BLOCKER;
+                        map->tiles[ry * map->width + rx].blocks_move = true;
+                        map->tiles[ry * map->width + rx].blocks_sight = true;
+                        map->tiles[ry * map->width + rx].link_id = lid;
+                        placed_blocker = true;
                     }
                 }
             }
-            int r_idx = rand() % i;
-            int tx = rooms[r_idx].rect.x + 1 + rand() % (rooms[r_idx].rect.w - 2);
-            int ty = rooms[r_idx].rect.y + 1 + rand() % (rooms[r_idx].rect.h - 2);
-            if (rand() % 2 == 0) {
-                spawn_item(registry, tx, ty, ET_KEY, lid);
-            } else {
-                map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
-                map->tiles[ty * map->width + tx].link_id = lid;
-                if (registry->count < MAX_ENTITIES) {
-                    Entity* b = &registry->entities[registry->count++];
-                    b->active = true; b->type = ET_BOULDER;
-                    b->components = COMP_POSITION | COMP_RENDER | COMP_PUSHABLE;
-                    b->x = tx + (rand()%3-1); b->y = ty + (rand()%3-1);
-                    b->glyph = '0'; b->color = (SDL_Color){100, 100, 100, 255};
+
+            if (placed_blocker) {
+                // Place Key or Pressure Plate in a room that is NOT this one and NOT the start
+                int r_idx = (i > 1) ? (rand() % i) : 0; 
+                int tx = rooms[r_idx].rect.x + 1 + rand() % (rooms[r_idx].rect.w - 2);
+                int ty = rooms[r_idx].rect.y + 1 + rand() % (rooms[r_idx].rect.h - 2);
+                
+                if (rand() % 2 == 0) {
+                    spawn_item(registry, tx, ty, ET_KEY, lid);
+                } else {
+                    map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
+                    map->tiles[ty * map->width + tx].link_id = lid;
+                    // Spawn boulder nearby to solve the plate
+                    spawn_item(registry, tx + (rand()%3-1), ty + (rand()%3-1), ET_BOULDER, 0);
                 }
             }
         }
