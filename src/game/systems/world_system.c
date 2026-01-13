@@ -24,24 +24,25 @@ void system_projectiles(GameState* state) {
 }
 
 void system_tile_timers(GameState* state) {
+    bool has_plate[MAX_ENTITIES] = {0};
     bool pressed[MAX_ENTITIES] = {0};
+    
     for (int i = 0; i < state->map.width * state->map.height; i++) {
         Tile* t = &state->map.tiles[i];
         if (t->type == TILE_PRESSURE_PLATE) {
+            has_plate[t->link_id] = true;
             int tx = i % state->map.width, ty = i / state->map.width;
-            bool occupied = false;
             for (int j = 0; j < state->registry.count; j++) {
                 if (state->registry.active[j] && state->registry.pos[j].x == tx && state->registry.pos[j].y == ty) {
-                    occupied = true; break;
+                    pressed[t->link_id] = true; break;
                 }
             }
-            if (occupied) { pressed[t->link_id] = true; t->timer = 2; }
-            else if (t->timer > 0) { pressed[t->link_id] = true; t->timer--; }
         }
     }
+
     for (int i = 0; i < state->map.width * state->map.height; i++) {
         Tile* t = &state->map.tiles[i];
-        if (t->type == TILE_BLOCKER && t->link_id > 0) {
+        if (t->type == TILE_BLOCKER && t->link_id > 0 && has_plate[t->link_id]) {
             t->blocks_move = !pressed[t->link_id];
             t->blocks_sight = !pressed[t->link_id];
         }

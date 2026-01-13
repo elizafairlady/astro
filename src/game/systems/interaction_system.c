@@ -6,13 +6,16 @@
 
 void handle_trigger(GameState* state, Tile* tile) {
     int id = tile->link_id;
+    bool found = false;
     for (int i = 0; i < state->map.width * state->map.height; i++) {
         if (state->map.tiles[i].link_id == id && state->map.tiles[i].type == TILE_BLOCKER) {
             state->map.tiles[i].blocks_move = !state->map.tiles[i].blocks_move;
             state->map.tiles[i].blocks_sight = !state->map.tiles[i].blocks_sight;
+            found = true;
         }
     }
-    game_log(state, "Mechanism toggled.");
+    if (found) game_log(state, "You hear a heavy mechanism shift.");
+    else game_log(state, "The switch clicks, but nothing happens.");
 }
 
 void system_handle_stairs(GameState* state, int p_id, bool down) {

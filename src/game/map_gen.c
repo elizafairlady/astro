@@ -95,6 +95,7 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
     map->tiles[(rooms[num-1].rect.y+rooms[num-1].rect.h/2)*map->width + rooms[num-1].rect.x+rooms[num-1].rect.w/2].type = TILE_STAIRS_DOWN;
 
     for (int i=1; i<num; i++) {
+        // Gated Rooms (Keys/Doors)
         if (rand()%100 < 30) {
             int lid = next_lid++;
             for (int ry=rooms[i].rect.y-1; ry<=rooms[i].rect.y+rooms[i].rect.h; ry++) {
@@ -127,6 +128,31 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
             int ky = rooms[key_room].rect.y + 1 + (rand() % (rooms[key_room].rect.h - 2));
             spawn_entity(reg, kx, ky, ET_KEY, lid);
         }
+
+        // Pressure Plates and Switches
+        if (rand()%100 < 15) {
+            int lid = next_lid++;
+            int entrance_x = rooms[i].rect.x - 1;
+            int entrance_y = rooms[i].rect.y + rooms[i].rect.h/2;
+            if (entrance_x >= 0 && entrance_x < map->width && entrance_y >= 0 && entrance_y < map->height) {
+                int idx = entrance_y * map->width + entrance_x;
+                map->tiles[idx].type = TILE_BLOCKER; map->tiles[idx].blocks_move = true; map->tiles[idx].link_id = lid;
+                
+                if (rand()%2 == 0) {
+                    int px = rooms[i].rect.x + 1; int py = rooms[i].rect.y + 1;
+                    map->tiles[py * map->width + px].type = TILE_PRESSURE_PLATE; map->tiles[py * map->width + px].link_id = lid;
+                } else {
+                    int tx = rooms[i].rect.x - 2; int ty = rooms[i].rect.y + rooms[i].rect.h/2;
+                    if (tx >= 0) { map->tiles[ty * map->width + tx].type = TILE_TRIGGER; map->tiles[ty * map->width + tx].link_id = lid; }
+                }
+            }
+        }
+
+        // Boulders
+        if (rand()%100 < 20) {
+            spawn_entity(reg, rooms[i].rect.x + 2, rooms[i].rect.y + 2, ET_BOULDER, 0);
+        }
+
         spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_RAT, 0);
     }
 }
