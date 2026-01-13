@@ -187,8 +187,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = x + w / 2;
                         registry->entities[p].y = y + h / 2;
-                        map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].type = TILE_STAIRS_UP;
-                        map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].blocks_move = false;
                     }
                 }
             }
@@ -268,8 +266,6 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = x;
                         registry->entities[p].y = y;
-                        map->tiles[y * map->width + x].type = TILE_STAIRS_UP;
-                        map->tiles[y * map->width + x].blocks_move = false;
                         player_placed = true;
                         break;
                     }
@@ -351,8 +347,6 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
                         if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                             registry->entities[p].x = x + w / 2;
                             registry->entities[p].y = y + h / 2;
-                            map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].type = TILE_STAIRS_UP;
-                            map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].blocks_move = false;
                         }
                     }
                 } else if (rand() % 100 < 30) {
@@ -404,5 +398,16 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
         gen_maze_outpost(map, registry, depth);
     } else {
         gen_asteroid_caves(map, registry, depth);
+    }
+
+    // Final pass: Ensure up-stairs exist under the player
+    for (int i = 0; i < registry->count; i++) {
+        if (registry->entities[i].active && (registry->entities[i].components & COMP_PLAYER)) {
+            int idx = registry->entities[i].y * map->width + registry->entities[i].x;
+            map->tiles[idx].type = TILE_STAIRS_UP;
+            map->tiles[idx].blocks_move = false;
+            map->tiles[idx].blocks_sight = false;
+            break;
+        }
     }
 }
