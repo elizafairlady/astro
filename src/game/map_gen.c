@@ -7,6 +7,7 @@ typedef struct {
     Rect rect;
     int connections;
     bool on_critical_path;
+    int parent_index;
 } RoomMeta;
 
 static void apply_room_to_map(Map* map, Rect room) {
@@ -200,9 +201,13 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             apply_room_to_map(map, new_rect);
             rooms[num_rooms].rect = new_rect;
             rooms[num_rooms].connections = 0;
+            rooms[num_rooms].on_critical_path = false;
+            rooms[num_rooms].parent_index = -1;
 
             if (num_rooms > 0) {
-                int prev = num_rooms - 1;
+                // Connect to a random existing room to create branches
+                int prev = rand() % num_rooms;
+                rooms[num_rooms].parent_index = prev;
                 int x1 = rooms[prev].rect.x + rooms[prev].rect.w / 2;
                 int y1 = rooms[prev].rect.y + rooms[prev].rect.h / 2;
                 int x2 = rooms[num_rooms].rect.x + rooms[num_rooms].rect.w / 2;
@@ -218,6 +223,7 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                 rooms[prev].connections++;
                 rooms[num_rooms].connections++;
             } else {
+                // Player start
                 for (int p = 0; p < registry->count; p++) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = x + w / 2;
@@ -229,17 +235,32 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
         }
     }
 
-    int sx = rooms[num_rooms-1].rect.x + rooms[num_rooms-1].rect.w / 2;
-    int sy = rooms[num_rooms-1].rect.y + rooms[num_rooms-1].rect.h / 2;
+    // Identify Critical Path (Start room 0 to furthest room)
+    int end_room_idx = num_rooms - 1;
+    int curr = end_room_idx;
+    while (curr != -1) {
+        rooms[curr].on_critical_path = true;
+        curr = rooms[curr].parent_index;
+    }
+
+    // Place Stairs Down in the end room
+    int sx = rooms[end_room_idx].rect.x + rooms[end_room_idx].rect.w / 2;
+    int sy = rooms[end_room_idx].rect.y + rooms[end_room_idx].rect.h / 2;
     map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
     map->tiles[sy * map->width + sx].blocks_move = false;
 
-    for (int i = 1; i < num_rooms - 1; i++) {
-        bool force_first = (i == 1 && depth == 1);
-        if (force_first || rand() % 100 < 40) {
+    // Inject Puzzles
+    for (int i = 1; i < num_rooms; i++) {
+        // Rule: Place a lock on the critical path to block progress
+        if (rooms[i].on_critical_path && rand() % 100 < 50 && next_link_id <= 6) {
             int lid = next_link_id++;
             bool placed_blocker = false;
 
+            // Lock the entrance from parent to this room
+            int px = rooms[i].rect.x + rooms[i].rect.w / 2;
+            int py = rooms[i].rect.y + rooms[i].rect.h / 2;
+            
+            // Scan perimeter for the corridor entrance
             for (int ry = rooms[i].rect.y - 1; ry <= rooms[i].rect.y + rooms[i].rect.h; ry++) {
                 for (int rx = rooms[i].rect.x - 1; rx <= rooms[i].rect.x + rooms[i].rect.w; rx++) {
                     if (rx < 0 || rx >= map->width || ry < 0 || ry >= map->height) continue;
@@ -256,20 +277,47 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             }
 
             if (placed_blocker) {
-                int r_idx = (i > 1) ? (rand() % i) : 0; 
-                int tx = rooms[r_idx].rect.x + 1 + rand() % (rooms[r_idx].rect.w - 2);
-                int ty = rooms[r_idx].rect.y + 1 + rand() % (rooms[r_idx].rect.h - 2);
-                if (rand() % 2 == 0) {
-                    spawn_item(registry, tx, ty, ET_KEY, lid);
-                } else {
-                    map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
-                    map->tiles[ty * map->width + tx].link_id = lid;
-                    spawn_item(registry, tx + (rand()%3-1), ty + (rand()%3-1), ET_BOULDER, 0);
+                // Find a side-branch room that is accessible BEFORE this room
+                int trigger_room_idx = -1;
+                for (int j = 0; j < num_rooms; j++) {
+                    if (!rooms[j].on_critical_path && rooms[j].connections == 1) {
+                        trigger_room_idx = j;
+                        break;
+                    }
+                }
+
+                if (trigger_room_idx != -1) {
+                    int tx = rooms[trigger_room_idx].rect.x + 1 + rand() % (rooms[trigger_room_idx].rect.w - 2);
+                    int ty = rooms[trigger_room_idx].rect.y + 1 + rand() % (rooms[trigger_room_idx].rect.h - 2);
+                    
+                    if (rand() % 2 == 0) {
+                        spawn_item(registry, tx, ty, ET_KEY, lid);
+                    } else {
+                        map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
+                        map->tiles[ty * map->width + tx].link_id = lid;
+                        // Spawn boulder with 3x3 clearance check
+                        int bx = tx, by = ty;
+                        bool found_clearance = false;
+                        for (int tries = 0; tries < 10; tries++) {
+                            bx = rooms[trigger_room_idx].rect.x + 2 + rand() % (rooms[trigger_room_idx].rect.w - 4);
+                            by = rooms[trigger_room_idx].rect.y + 2 + rand() % (rooms[trigger_room_idx].rect.h - 4);
+                            bool clear = true;
+                            for (int cy = -1; cy <= 1; cy++) {
+                                for (int cx = -1; cx <= 1; cx++) {
+                                    if (map->tiles[(by+cy)*map->width + (bx+cx)].type != TILE_FLOOR) clear = false;
+                                }
+                            }
+                            if (clear) { found_clearance = true; break; }
+                        }
+                        if (found_clearance) spawn_item(registry, bx, by, ET_BOULDER, 0);
+                    }
                 }
             }
         }
+        
+        // Spawn monsters and occasional potions
         spawn_monsters(map, registry, rooms[i].rect.x + 1, rooms[i].rect.y + 1, depth);
-        if (rand() % 100 < 20) {
+        if (rand() % 100 < 15) {
             spawn_item(registry, rooms[i].rect.x + 2, rooms[i].rect.y + 2, ET_POTION, 0);
         }
     }
