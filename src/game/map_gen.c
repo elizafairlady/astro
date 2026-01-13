@@ -94,7 +94,10 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
                 }
             }
             int p_idx = rooms[i].parent_index;
-            spawn_entity(reg, rooms[p_idx].rect.x+1, rooms[p_idx].rect.y+1, ET_KEY, lid);
+            // Use room index i to offset key placement within the parent room to prevent stacking
+            int offset_x = 1 + (i % (rooms[p_idx].rect.w - 2));
+            int offset_y = 1 + ((i / (rooms[p_idx].rect.w - 2)) % (rooms[p_idx].rect.h - 2));
+            spawn_entity(reg, rooms[p_idx].rect.x + offset_x, rooms[p_idx].rect.y + offset_y, ET_KEY, lid);
         }
         spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_RAT, 0);
     }
