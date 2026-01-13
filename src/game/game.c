@@ -5,7 +5,7 @@
 
 static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int max_dist, 
                                  float start_slope, float end_slope, 
-                                 int octant, bool was_opaque);
+                                 int octant);
 
 void compute_fov(GameState* state) {
     Entity* player = NULL;
@@ -28,16 +28,17 @@ void compute_fov(GameState* state) {
 
     // Compute 8 octants
     for (int octant = 0; octant < 8; octant++) {
-        compute_fov_recursive(&state->map, player->x, player->y, 1, 20, 1.0, 0.0, octant, false);
+        compute_fov_recursive(&state->map, player->x, player->y, 1, 20, 1.0, 0.0, octant);
     }
 }
 
 static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int max_dist, 
                                  float start_slope, float end_slope, 
-                                 int octant, bool was_opaque) {
+                                 int octant) {
+    if (start_slope < end_slope) return;
     if (dist > max_dist) return;
 
-    float next_start_slope = start_slope;
+    bool was_opaque = false;
 
     for (int i = dist; i >= 0; i--) {
         int dx = 0, dy = 0;
@@ -71,15 +72,15 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
         bool current_opaque = map->tiles[map_y * map->width + map_x].blocks_sight;
 
         if (was_opaque && !current_opaque) {
-            next_start_slope = l_slope;
+            start_slope = l_slope;
         } else if (!was_opaque && current_opaque && dist < max_dist) {
-            compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, l_slope, octant, false);
+            compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, l_slope, octant);
         }
         was_opaque = current_opaque;
     }
 
     if (!was_opaque && dist < max_dist) {
-        compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, end_slope, octant, false);
+        compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, end_slope, octant);
     }
 }
 
