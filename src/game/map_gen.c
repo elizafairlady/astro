@@ -1,0 +1,103 @@
+#include "map_gen.h"
+#include <stdlib.h>
+#include <time.h>
+
+static void apply_room_to_map(Map* map, Rect room) {
+    for (int y = room.y; y < room.y + room.h; y++) {
+        for (int x = room.x; x < room.x + room.w; x++) {
+            int index = y * map->width + x;
+            map->tiles[index].type = TILE_FLOOR;
+            map->tiles[index].blocks_move = false;
+            map->tiles[index].blocks_sight = false;
+        }
+    }
+}
+
+static void h_line(Map* map, int x1, int x2, int y) {
+    int start = x1 < x2 ? x1 : x2;
+    int end = x1 < x2 ? x2 : x1;
+    for (int x = start; x <= end; x++) {
+        int index = y * map->width + x;
+        map->tiles[index].type = TILE_FLOOR;
+        map->tiles[index].blocks_move = false;
+        map->tiles[index].blocks_sight = false;
+    }
+}
+
+static void v_line(Map* map, int y1, int y2, int x) {
+    int start = y1 < y2 ? y1 : y2;
+    int end = y1 < y2 ? y2 : y1;
+    for (int y = start; y <= end; y++) {
+        int index = y * map->width + x;
+        map->tiles[index].type = TILE_FLOOR;
+        map->tiles[index].blocks_move = false;
+        map->tiles[index].blocks_sight = false;
+    }
+}
+
+void map_generate(Map* map, EntityRegistry* registry) {
+    srand(time(NULL));
+
+    // Fill with walls
+    for (int i = 0; i < map->width * map->height; i++) {
+        map->tiles[i].type = TILE_WALL;
+        map->tiles[i].blocks_move = true;
+        map->tiles[i].blocks_sight = true;
+        map->tiles[i].explored = true;
+        map->tiles[i].visible = true;
+    }
+
+    Rect rooms[30];
+    int num_rooms = 0;
+    int max_rooms = 30;
+    int min_size = 6;
+    int max_size = 12;
+
+    for (int i = 0; i < max_rooms; i++) {
+        int w = min_size + rand() % (max_size - min_size + 1);
+        int h = min_size + rand() % (max_size - min_size + 1);
+        int x = rand() % (map->width - w - 1) + 1;
+        int y = rand() % (map->height - h - 1) + 1;
+
+        Rect new_room = {x, y, w, h};
+        bool intersects = false;
+        for (int j = 0; j < num_rooms; j++) {
+            if (new_room.x < rooms[j].x + rooms[j].w &&
+                new_room.x + new_room.w > rooms[j].x &&
+                new_room.y < rooms[j].y + rooms[j].h &&
+                new_room.y + new_room.h > rooms[j].y) {
+                intersects = true;
+                break;
+            }
+        }
+
+        if (!intersects) {
+            apply_room_to_map(map, new_room);
+
+            if (num_rooms > 0) {
+                int prev_x = rooms[num_rooms - 1].x + rooms[num_rooms - 1].w / 2;
+                int prev_y = rooms[num_rooms - 1].y + rooms[num_rooms - 1].h / 2;
+                int curr_x = new_room.x + new_room.w / 2;
+                int curr_y = new_room.y + new_room.h / 2;
+
+                if (rand() % 2 == 0) {
+                    h_line(map, prev_x, curr_x, prev_y);
+                    v_line(map, prev_y, curr_y, curr_x);
+                } else {
+                    v_line(map, prev_y, curr_y, prev_x);
+                    h_line(map, prev_x, curr_x, curr_y);
+                }
+            }
+
+            rooms[num_rooms++] = new_room;
+        }
+    }
+
+    // Place player in the first room
+    for (int i = 0; i < registry->count; i++) {
+        if (registry->entities[i].components & COMP_PLAYER) {
+            registry->entities[i].x = rooms[0].x + rooms[0].w / 2;
+            registry->entities[i].y = rooms[0].y + rooms[0].h / 2;
+        }
+    }
+}

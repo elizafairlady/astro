@@ -1,4 +1,5 @@
 #include "game.h"
+#include "map_gen.h"
 #include <stdlib.h>
 
 void game_init(GameState* state, int width, int height) {
@@ -11,14 +12,6 @@ void game_init(GameState* state, int width, int height) {
     state->map.height = height;
     state->map.tiles = malloc(sizeof(Tile) * width * height);
     
-    for (int i = 0; i < width * height; i++) {
-        state->map.tiles[i].type = TILE_FLOOR;
-        state->map.tiles[i].blocks_move = false;
-        state->map.tiles[i].blocks_sight = false;
-        state->map.tiles[i].explored = true; 
-        state->map.tiles[i].visible = true;
-    }
-
     // Initialize Registry
     state->registry.count = 0;
     for (int i = 0; i < MAX_ENTITIES; i++) {
@@ -35,6 +28,9 @@ void game_init(GameState* state, int width, int height) {
     player->color = (SDL_Color){255, 255, 0, 255}; // Yellow
     player->energy = 0;
     player->speed = DEFAULT_SPEED;
+
+    // Generate Map and place entities
+    map_generate(&state->map, &state->registry);
 }
 
 void game_free(GameState* state) {
