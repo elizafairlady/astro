@@ -276,7 +276,7 @@ void game_render(GameState* state, Terminal* term) {
         Entity* e = &state->registry.entities[i];
         if (e->active && (e->components & COMP_RENDER) && (e->components & COMP_POSITION)) {
             if (state->map.tiles[e->y * state->map.width + e->x].visible) {
-                terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 0});
+                terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 255});
             }
         }
     }

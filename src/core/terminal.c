@@ -13,11 +13,17 @@ bool terminal_init(Terminal* term, const char* title, int screen_w, int screen_h
     term->renderer = SDL_CreateRenderer(term->window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (!term->renderer) return false;
 
+    // Enable alpha blending for the renderer
+    SDL_SetRenderDrawBlendMode(term->renderer, SDL_BLENDMODE_BLEND);
+
     SDL_Surface* surface = IMG_Load(tileset_path);
     if (!surface) {
         fprintf(stderr, "Terminal Error: Could not load tileset %s\n", tileset_path);
         return false;
     }
+    
+    // Set magenta (255, 0, 255) as the transparency color key
+    SDL_SetColorKey(surface, SDL_TRUE, SDL_MapRGB(surface->format, 255, 0, 255));
     
     term->tileset = SDL_CreateTextureFromSurface(term->renderer, surface);
     SDL_FreeSurface(surface);
@@ -73,7 +79,7 @@ void terminal_render(Terminal* term) {
             };
 
             // Draw Background
-            SDL_SetRenderDrawColor(term->renderer, cell.bg.r, cell.bg.g, cell.bg.b, 255);
+            SDL_SetRenderDrawColor(term->renderer, cell.bg.r, cell.bg.g, cell.bg.b, cell.bg.a);
             SDL_RenderFillRect(term->renderer, &dst);
 
             // Draw Glyph
