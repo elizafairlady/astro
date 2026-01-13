@@ -39,6 +39,7 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
     if (dist > max_dist) return;
 
     bool was_opaque = false;
+    float new_start_slope = start_slope;
 
     for (int i = dist; i >= 0; i--) {
         int dx = 0, dy = 0;
@@ -59,8 +60,9 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
 
         if (map_x < 0 || map_x >= map->width || map_y < 0 || map_y >= map->height) continue;
 
-        float l_slope = (float)(i + 0.5f) / (dist - 0.5f);
-        float r_slope = (float)(i - 0.5f) / (dist + 0.5f);
+        // Strict slope calculation to prevent diagonal leaks
+        float l_slope = (float)(i + 0.5f) / (float)(dist - 0.5f);
+        float r_slope = (float)(i - 0.5f) / (float)(dist + 0.5f);
 
         if (start_slope < r_slope) continue;
         if (end_slope > l_slope) break;
@@ -75,23 +77,21 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
 
         if (was_opaque) {
             if (current_opaque) {
-                // Still in a wall, keep moving right to find a gap
+                new_start_slope = r_slope;
                 continue;
             } else {
-                // Transition from wall to floor: clip the start slope
                 was_opaque = false;
-                start_slope = l_slope;
+                start_slope = new_start_slope;
             }
         } else {
             if (current_opaque && dist < max_dist) {
-                // Transition from floor to wall: recurse for the gap found so far
                 compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, l_slope, octant);
                 was_opaque = true;
+                new_start_slope = r_slope;
             }
         }
     }
 
-    // If the row ended on a floor tile, recurse for the next row
     if (!was_opaque && dist < max_dist) {
         compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, end_slope, octant);
     }
