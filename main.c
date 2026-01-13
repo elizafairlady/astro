@@ -1,11 +1,14 @@
 #include <SDL2/SDL.h>
 #include <stdbool.h>
+#include <time.h>
 #include "core/terminal.h"
 #include "game/game.h"
 
 int main(int argc, char* argv[]) {
     (void)argc;
     (void)argv;
+
+    srand(time(NULL));
 
     Terminal term;
     if (!terminal_init(&term, "Astro", 1280, 720, "res/curses_640x300.png", 8, 12)) {

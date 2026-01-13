@@ -1,6 +1,8 @@
 #include "../game.h"
 #include "../map_gen.h"
 #include <stdlib.h>
+#include <string.h>
+#include <math.h>
 
 void handle_trigger(GameState* state, Tile* tile) {
     int id = tile->link_id;
@@ -34,8 +36,8 @@ void system_handle_stairs(GameState* state, int p_id, bool down) {
 
     game_free(state);
     state->map.tiles = malloc(sizeof(Tile) * state->map.width * state->map.height);
-    state->registry.count = 0;
-    memset(state->registry.active, 0, sizeof(state->registry.active));
+    
+    memset(&state->registry, 0, sizeof(EntityRegistry));
     
     state->registry.active[p_id] = true;
     state->registry.mask[p_id] = p_mask;

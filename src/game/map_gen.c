@@ -48,6 +48,7 @@ static void cellular_automata_pass(Map* map) {
 }
 
 static void spawn_entity(EntityRegistry* reg, int x, int y, EntityType type, int link_id) {
+    if (reg->count >= MAX_ENTITIES) return;
     int id = reg->count++; reg->active[id] = true; reg->pos[id] = (Position){x, y, DIR_DOWN};
     reg->render[id].glyph = ' '; reg->mask[id] = COMP_POSITION | COMP_RENDER;
     switch(type) {
@@ -77,11 +78,14 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
         if (rand()%100 < 30) {
             int lid = next_lid++;
             for (int ry=rooms[i].rect.y-1; ry<=rooms[i].rect.y+rooms[i].rect.h; ry++) for (int rx=rooms[i].rect.x-1; rx<=rooms[i].rect.x+rooms[i].rect.w; rx++) {
-                if (rx>=0 && rx<map->width && ry>=0 && ry<map->height && map->tiles[ry*map->width+rx].type == TILE_FLOOR && (rx<rooms[i].rect.x || rx>=rooms[i].rect.x+rooms[i].rect.w || ry<rooms[i].rect.y || ry>=rooms[i].rect.y+rooms[i].rect.h)) {
-                    map->tiles[ry*map->width+rx].type = TILE_BLOCKER; map->tiles[ry*map->width+rx].blocks_move = true; map->tiles[ry*map->width+rx].link_id = lid;
+                if (rx>=0 && rx<map->width && ry>=0 && ry<map->height) {
+                    int idx = ry*map->width+rx;
+                    if (map->tiles[idx].type == TILE_FLOOR && (rx<rooms[i].rect.x || rx>=rooms[i].rect.x+rooms[i].rect.w || ry<rooms[i].rect.y || ry>=rooms[i].rect.y+rooms[i].rect.h)) {
+                        map->tiles[idx].type = TILE_BLOCKER; map->tiles[idx].blocks_move = true; map->tiles[idx].blocks_sight = true; map->tiles[idx].link_id = lid;
+                    }
                 }
             }
-            spawn_entity(reg, rooms[0].rect.x+1, rooms[0].rect.y+1, ET_KEY, lid);
+            spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_KEY, lid);
         }
         spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_RAT, 0);
     }
