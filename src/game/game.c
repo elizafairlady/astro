@@ -2,10 +2,24 @@
 #include "map_gen.h"
 #include <stdlib.h>
 #include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <string.h>
 
 static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int max_dist, 
                                  float start_slope, float end_slope, 
                                  int octant);
+
+void game_log(GameState* state, const char* fmt, ...) {
+    for (int i = 0; i < MAX_MESSAGES - 1; i++) {
+        strncpy(state->messages[i], state->messages[i+1], MSG_LEN);
+    }
+    
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(state->messages[MAX_MESSAGES - 1], MSG_LEN, fmt, args);
+    va_end(args);
+}
 
 void compute_fov(GameState* state) {
     Entity* player = NULL;
@@ -17,19 +31,16 @@ void compute_fov(GameState* state) {
     }
     if (!player) return;
 
-    // Reset visibility
     for (int i = 0; i < state->map.width * state->map.height; i++) {
         state->map.tiles[i].visible = false;
     }
 
-    // Player's own tile is visible
     int p_idx = player->y * state->map.width + player->x;
     if (p_idx >= 0 && p_idx < state->map.width * state->map.height) {
         state->map.tiles[p_idx].visible = true;
         state->map.tiles[p_idx].explored = true;
     }
 
-    // Compute 8 octants
     for (int octant = 0; octant < 8; octant++) {
         compute_fov_recursive(&state->map, player->x, player->y, 1, player->vision_radius, 1.0f, 0.0f, octant);
     }
@@ -102,6 +113,10 @@ void game_init(GameState* state, int width, int height) {
     state->turn_count = 0;
     state->next_command = CMD_NONE;
     
+    for (int i = 0; i < MAX_MESSAGES; i++) {
+        state->messages[i][0] = '\0';
+    }
+    
     state->map.width = width;
     state->map.height = height;
     state->map.tiles = malloc(sizeof(Tile) * width * height);
@@ -111,7 +126,6 @@ void game_init(GameState* state, int width, int height) {
         state->registry.entities[i].active = false;
     }
 
-    // Initialize player first so it's at index 0
     Entity* player = &state->registry.entities[state->registry.count++];
     player->active = true;
     player->type = ET_PLAYER;
@@ -129,6 +143,7 @@ void game_init(GameState* state, int width, int height) {
 
     map_generate(&state->map, &state->registry);
     compute_fov(state);
+    game_log(state, "Welcome to the dungeon!");
 }
 
 void game_free(GameState* state) {
@@ -144,23 +159,30 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
 
     if (nx < 0 || nx >= state->map.width || ny < 0 || ny >= state->map.height) return;
 
-    // Update facing
     if (dx > 0) e->facing = DIR_RIGHT;
     else if (dx < 0) e->facing = DIR_LEFT;
     else if (dy > 0) e->facing = DIR_DOWN;
     else if (dy < 0) e->facing = DIR_UP;
 
-    // Check for combat
     for (int i = 0; i < state->registry.count; i++) {
         Entity* target = &state->registry.entities[i];
         if (target->active && target != e && target->x == nx && target->y == ny && (target->components & COMP_HEALTH)) {
-            target->hp -= 2;
-            if (target->hp <= 0) target->active = false;
+            int damage = 2;
+            target->hp -= damage;
+            
+            const char* attacker = (e->type == ET_PLAYER) ? "You" : (e->type == ET_RAT ? "Rat" : "Spider");
+            const char* victim = (target->type == ET_PLAYER) ? "you" : (target->type == ET_RAT ? "rat" : "spider");
+            
+            game_log(state, "%s hit %s for %d dmg!", attacker, victim, damage);
+
+            if (target->hp <= 0) {
+                target->active = false;
+                game_log(state, "The %s dies!", victim);
+            }
             return;
         }
     }
 
-    // Move if not blocked
     if (!state->map.tiles[ny * state->map.width + nx].blocks_move) {
         e->x = nx;
         e->y = ny;
@@ -221,7 +243,6 @@ void game_update(GameState* state) {
                 int dy = player->y - actor->y;
                 float dist = sqrtf((float)(dx*dx + dy*dy));
 
-                // Bounds check before accessing map tiles
                 int actor_idx = actor->y * state->map.width + actor->x;
                 bool can_see = false;
                 if (actor_idx >= 0 && actor_idx < state->map.width * state->map.height) {
@@ -261,22 +282,35 @@ void game_update(GameState* state) {
 }
 
 void game_render(GameState* state, Terminal* term) {
-    int px = 0, py = 0;
+    Entity* player = NULL;
     for (int i = 0; i < state->registry.count; i++) {
         if (state->registry.entities[i].active && (state->registry.entities[i].components & COMP_PLAYER)) {
-            px = state->registry.entities[i].x;
-            py = state->registry.entities[i].y;
+            player = &state->registry.entities[i];
             break;
         }
+    }
+    if (!player) return;
+
+    int px = player->x;
+    int py = player->y;
+
+    // Draw Status Bar
+    char stats[128];
+    snprintf(stats, sizeof(stats), " HP: %d/%d | Turn: %d | Pos: %d,%d", 
+             player->hp, player->max_hp, state->turn_count, player->x, player->y);
+    for (int i = 0; stats[i] != '\0'; i++) {
+        terminal_put(term, i, 0, stats[i], (SDL_Color){255, 255, 255, 255}, (SDL_Color){50, 50, 50, 255});
     }
 
     float max_fov_dist = 20.0f;
 
-    for (int y = 0; y < state->map.height; y++) {
+    // Render map offset by 1 row for status bar
+    for (int y = 0; y < state->map.height - 1; y++) {
         for (int x = 0; x < state->map.width; x++) {
+            if (y >= state->map.height) continue;
             Tile* tile = &state->map.tiles[y * state->map.width + x];
             if (!tile->explored) {
-                terminal_put(term, x, y, ' ', (SDL_Color){0,0,0,255}, (SDL_Color){0,0,0,255});
+                terminal_put(term, x, y + 1, ' ', (SDL_Color){0,0,0,255}, (SDL_Color){0,0,0,255});
                 continue;
             }
 
@@ -307,7 +341,7 @@ void game_render(GameState* state, Terminal* term) {
                     glyph = '.';
                 }
             }
-            terminal_put(term, x, y, glyph, fg, bg);
+            terminal_put(term, x, y + 1, glyph, fg, bg);
         }
     }
 
@@ -317,9 +351,18 @@ void game_render(GameState* state, Terminal* term) {
             int e_idx = e->y * state->map.width + e->x;
             if (e_idx >= 0 && e_idx < state->map.width * state->map.height) {
                 if (state->map.tiles[e_idx].visible) {
-                    terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 255});
+                    terminal_put(term, e->x, e->y + 1, e->glyph, e->color, (SDL_Color){0, 0, 0, 255});
                 }
             }
+        }
+    }
+
+    // Draw Messages at the bottom
+    for (int i = 0; i < MAX_MESSAGES; i++) {
+        int msg_y = term->height_in_tiles - MAX_MESSAGES + i;
+        if (state->messages[i][0] == '\0') continue;
+        for (int j = 0; state->messages[i][j] != '\0'; j++) {
+            terminal_put(term, j, msg_y, state->messages[i][j], (SDL_Color){200, 200, 200, 255}, (SDL_Color){0, 0, 0, 255});
         }
     }
 }
