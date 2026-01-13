@@ -73,9 +73,17 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
             num++;
         }
     }
+    
+    for (int i = 0; i < num; i++) rooms[i].on_critical_path = false;
+    int trace = num - 1;
+    while (trace != -1) {
+        rooms[trace].on_critical_path = true;
+        trace = rooms[trace].parent_index;
+    }
+
     map->tiles[(rooms[num-1].rect.y+rooms[num-1].rect.h/2)*map->width + rooms[num-1].rect.x+rooms[num-1].rect.w/2].type = TILE_STAIRS_DOWN;
     for (int i=1; i<num; i++) {
-        if (rand()%100 < 30) {
+        if (!rooms[i].on_critical_path && rand()%100 < 30) {
             int lid = next_lid++;
             for (int ry=rooms[i].rect.y-1; ry<=rooms[i].rect.y+rooms[i].rect.h; ry++) for (int rx=rooms[i].rect.x-1; rx<=rooms[i].rect.x+rooms[i].rect.w; rx++) {
                 if (rx>=0 && rx<map->width && ry>=0 && ry<map->height) {
@@ -85,7 +93,8 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
                     }
                 }
             }
-            spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_KEY, lid);
+            int p_idx = rooms[i].parent_index;
+            spawn_entity(reg, rooms[p_idx].rect.x+1, rooms[p_idx].rect.y+1, ET_KEY, lid);
         }
         spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_RAT, 0);
     }
