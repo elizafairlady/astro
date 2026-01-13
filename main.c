@@ -26,7 +26,7 @@ int main(int argc, char* argv[]) {
                     game_free(&game);
                     game_init(&game, term.width_in_tiles, term.height_in_tiles);
                     game.current_scene = SCENE_PLAYING;
-                } else if (game.current_scene == SCENE_PLAYING) {
+                } else {
                     switch (e.key.keysym.sym) {
                         case SDLK_ESCAPE:
                             game.is_running = false;
@@ -43,6 +43,15 @@ int main(int argc, char* argv[]) {
                         case SDLK_RIGHT:
                             game.next_command = CMD_MOVE_RIGHT;
                             break;
+                        case SDLK_i:
+                            game.next_command = CMD_INVENTORY;
+                            break;
+                        case SDLK_w:
+                            game.next_command = CMD_USE;
+                            break;
+                        case SDLK_d:
+                            game.next_command = CMD_DROP;
+                            break;
                         case SDLK_PERIOD:
                             if (SDL_GetModState() & KMOD_SHIFT) game.next_command = CMD_STAIRS_DOWN;
                             else game.next_command = CMD_WAIT;
@@ -55,7 +64,6 @@ int main(int argc, char* argv[]) {
             }
         }
 
-        // Process game ticks until input is needed
         game_update(&game);
 
         terminal_clear(&term);

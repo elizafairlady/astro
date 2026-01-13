@@ -11,6 +11,7 @@
 typedef enum {
     SCENE_START,
     SCENE_PLAYING,
+    SCENE_INVENTORY,
     SCENE_GAME_OVER
 } Scene;
 
@@ -22,7 +23,10 @@ typedef enum {
     CMD_MOVE_RIGHT,
     CMD_WAIT,
     CMD_STAIRS_UP,
-    CMD_STAIRS_DOWN
+    CMD_STAIRS_DOWN,
+    CMD_INVENTORY,
+    CMD_USE,
+    CMD_DROP
 } Command;
 
 typedef struct {
@@ -31,6 +35,7 @@ typedef struct {
     bool is_running;
     uint32_t turn_count;
     int depth;
+    int inventory_cursor;
     Command next_command;
     char messages[MAX_MESSAGES][MSG_LEN];
     Scene current_scene;

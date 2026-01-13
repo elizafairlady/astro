@@ -138,6 +138,23 @@ static void spawn_monsters(Map* map, EntityRegistry* registry, int x, int y, int
     }
 }
 
+static void spawn_item(EntityRegistry* registry, int x, int y, EntityType type, int link_id) {
+    if (registry->count >= MAX_ENTITIES) return;
+    Entity* item = &registry->entities[registry->count++];
+    item->active = true;
+    item->type = type;
+    item->components = COMP_POSITION | COMP_RENDER | COMP_ITEM;
+    item->x = x; item->y = y;
+    item->timer = link_id; // Use timer to store link_id for keys
+    if (type == ET_POTION) {
+        item->glyph = '!';
+        item->color = (SDL_Color){255, 0, 255, 255};
+    } else {
+        item->glyph = 'k';
+        item->color = (SDL_Color){255, 255, 0, 255};
+    }
+}
+
 static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
     RoomMeta rooms[30];
     int num_rooms = 0;
@@ -202,7 +219,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
     for (int i = 1; i < num_rooms - 1; i++) {
         if (rooms[i].connections == 1 && rand() % 100 < 40) {
             int lid = next_link_id++;
-            // Lock entrances
             for (int ry = rooms[i].rect.y - 1; ry <= rooms[i].rect.y + rooms[i].rect.h; ry++) {
                 for (int rx = rooms[i].rect.x - 1; rx <= rooms[i].rect.x + rooms[i].rect.w; rx++) {
                     if (rx < 0 || rx >= map->width || ry < 0 || ry >= map->height) continue;
@@ -218,17 +234,14 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     }
                 }
             }
-            // Place Key or Pressure Plate
             int r_idx = rand() % i;
             int tx = rooms[r_idx].rect.x + 1 + rand() % (rooms[r_idx].rect.w - 2);
             int ty = rooms[r_idx].rect.y + 1 + rand() % (rooms[r_idx].rect.h - 2);
             if (rand() % 2 == 0) {
-                map->tiles[ty * map->width + tx].type = TILE_KEY;
-                map->tiles[ty * map->width + tx].link_id = lid;
+                spawn_item(registry, tx, ty, ET_KEY, lid);
             } else {
                 map->tiles[ty * map->width + tx].type = TILE_PRESSURE_PLATE;
                 map->tiles[ty * map->width + tx].link_id = lid;
-                // Spawn a boulder nearby
                 if (registry->count < MAX_ENTITIES) {
                     Entity* b = &registry->entities[registry->count++];
                     b->active = true; b->type = ET_BOULDER;
@@ -239,6 +252,9 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             }
         }
         spawn_monsters(map, registry, rooms[i].rect.x + 1, rooms[i].rect.y + 1, depth);
+        if (rand() % 100 < 20) {
+            spawn_item(registry, rooms[i].rect.x + 2, rooms[i].rect.y + 2, ET_POTION, 0);
+        }
     }
 }
 
@@ -292,6 +308,7 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
         int ry = rand() % map->height;
         if (map->tiles[ry * map->width + rx].type == TILE_FLOOR) {
             spawn_monsters(map, registry, rx, ry, depth);
+            if (rand() % 100 < 10) spawn_item(registry, rx, ry, ET_POTION, 0);
         }
     }
 }
@@ -351,6 +368,7 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
                     }
                 } else if (rand() % 100 < 30) {
                     spawn_monsters(map, registry, x + w / 2, y + h / 2, depth);
+                    if (rand() % 100 < 20) spawn_item(registry, x + w / 2, y + h / 2, ET_POTION, 0);
                 }
             }
         }
@@ -400,7 +418,6 @@ void map_generate(Map* map, EntityRegistry* registry, int depth) {
         gen_asteroid_caves(map, registry, depth);
     }
 
-    // Final pass: Ensure up-stairs exist under the player
     for (int i = 0; i < registry->count; i++) {
         if (registry->entities[i].active && (registry->entities[i].components & COMP_PLAYER)) {
             int idx = registry->entities[i].y * map->width + registry->entities[i].x;

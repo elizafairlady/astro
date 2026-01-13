@@ -6,6 +6,7 @@
 #include <stdbool.h>
 
 #define MAX_ENTITIES 1000
+#define MAX_INVENTORY 10
 #define ACTION_COST 100
 #define DEFAULT_SPEED 100
 
@@ -23,7 +24,9 @@ typedef enum {
     ET_DEMON,
     ET_IMP,
     ET_BOULDER,
-    ET_FIREBALL
+    ET_FIREBALL,
+    ET_POTION,
+    ET_KEY
 } EntityType;
 
 typedef enum {
@@ -41,7 +44,8 @@ typedef enum {
     COMP_PLAYER    = 1 << 3,
     COMP_AI        = 1 << 4,
     COMP_PUSHABLE  = 1 << 5,
-    COMP_PROJECTILE = 1 << 6
+    COMP_PROJECTILE = 1 << 6,
+    COMP_ITEM      = 1 << 7
 } ComponentMask;
 
 typedef struct {
@@ -70,6 +74,10 @@ typedef struct {
     int hearing_radius;
     AIState ai_state;
     int timer; // Cooldowns or projectile life
+
+    // Inventory
+    int inventory[MAX_INVENTORY]; // Indices into registry
+    int inventory_count;
 
 } Entity;
 
