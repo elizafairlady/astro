@@ -144,7 +144,7 @@ void game_init(GameState* state, int width, int height) {
 
     map_generate(&state->map, &state->registry);
     compute_fov(state);
-    game_log(state, "Welcome to the dungeon!");
+    game_log(state, "Welcome to Astro!");
 }
 
 void game_free(GameState* state) {
@@ -299,7 +299,7 @@ void game_render(GameState* state, Terminal* term) {
     if (state->current_scene == SCENE_START) {
         SDL_Color white = {255, 255, 255, 255};
         SDL_Color black = {0, 0, 0, 255};
-        draw_text_centered(term, term->height_in_tiles / 2 - 1, "BROGUE-LIKE ENGINE", white, black);
+        draw_text_centered(term, term->height_in_tiles / 2 - 1, "ASTRO", white, black);
         draw_text_centered(term, term->height_in_tiles / 2 + 1, "Press any key to start", white, black);
         return;
     }

@@ -8,7 +8,7 @@ int main(int argc, char* argv[]) {
     (void)argv;
 
     Terminal term;
-    if (!terminal_init(&term, "Brogue-like Engine", 1280, 720, "res/curses_640x300.png", 8, 12)) {
+    if (!terminal_init(&term, "Astro", 1280, 720, "res/curses_640x300.png", 8, 12)) {
         return 1;
     }
 
