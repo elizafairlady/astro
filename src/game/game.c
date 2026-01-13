@@ -168,12 +168,52 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
 
     Tile* target_tile = &state->map.tiles[ny * state->map.width + nx];
 
-    // Interaction logic for triggers and blockers
     if (e->type == ET_PLAYER) {
+        if (target_tile->type == TILE_STAIRS_DOWN) {
+            game_log(state, "You descend deeper into the asteroid...");
+            state->depth++;
+            
+            // Save player state
+            Entity player_save = *e;
+            
+            // Re-init level
+            game_free(state);
+            state->map.tiles = malloc(sizeof(Tile) * state->map.width * state->map.height);
+            state->registry.count = 0;
+            for (int i = 0; i < MAX_ENTITIES; i++) state->registry.entities[i].active = false;
+            
+            // Restore player
+            state->registry.entities[state->registry.count++] = player_save;
+            
+            map_generate(&state->map, &state->registry, state->depth);
+            compute_fov(state);
+            return;
+        }
+
+        if (target_tile->type == TILE_STAIRS_UP) {
+            if (state->depth == 1) {
+                game_log(state, "You escape to the surface!");
+                state->current_scene = SCENE_GAME_OVER;
+            } else {
+                game_log(state, "You return to the previous level.");
+                state->depth--;
+                
+                Entity player_save = *e;
+                game_free(state);
+                state->map.tiles = malloc(sizeof(Tile) * state->map.width * state->map.height);
+                state->registry.count = 0;
+                for (int i = 0; i < MAX_ENTITIES; i++) state->registry.entities[i].active = false;
+                state->registry.entities[state->registry.count++] = player_save;
+                
+                map_generate(&state->map, &state->registry, state->depth);
+                compute_fov(state);
+            }
+            return;
+        }
+
         if (target_tile->type == TILE_TRIGGER) {
             int id = target_tile->link_id;
             game_log(state, "You triggered a mechanism!");
-            // Unlock all matching blockers
             for (int i = 0; i < state->map.width * state->map.height; i++) {
                 if (state->map.tiles[i].link_id == id && state->map.tiles[i].type == TILE_BLOCKER) {
                     state->map.tiles[i].type = TILE_FLOOR;
@@ -181,7 +221,7 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
                     state->map.tiles[i].blocks_sight = false;
                 }
             }
-            target_tile->type = TILE_FLOOR; // Consume trigger
+            target_tile->type = TILE_FLOOR;
             return;
         }
         if (target_tile->type == TILE_BLOCKER) {
@@ -380,6 +420,12 @@ void game_render(GameState* state, Terminal* term) {
                 } else if (tile->type == TILE_TRIGGER) {
                     fg = (SDL_Color){0, 255, 255, 255};
                     glyph = '/';
+                } else if (tile->type == TILE_STAIRS_DOWN) {
+                    fg = (SDL_Color){255, 255, 255, 255};
+                    glyph = '>';
+                } else if (tile->type == TILE_STAIRS_UP) {
+                    fg = (SDL_Color){255, 255, 255, 255};
+                    glyph = '<';
                 } else {
                     fg = (SDL_Color){(Uint8)(150 * factor), (Uint8)(150 * factor), (Uint8)(150 * factor), 255};
                     glyph = '.';
@@ -394,6 +440,12 @@ void game_render(GameState* state, Terminal* term) {
                 } else if (tile->type == TILE_TRIGGER) {
                     fg = (SDL_Color){0, 100, 100, 255};
                     glyph = '/';
+                } else if (tile->type == TILE_STAIRS_DOWN) {
+                    fg = (SDL_Color){100, 100, 100, 255};
+                    glyph = '>';
+                } else if (tile->type == TILE_STAIRS_UP) {
+                    fg = (SDL_Color){100, 100, 100, 255};
+                    glyph = '<';
                 } else {
                     fg = (SDL_Color){30, 30, 30, 255};
                     glyph = '.';

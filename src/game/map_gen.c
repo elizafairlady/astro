@@ -145,7 +145,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                 int curr_x = new_room.x + new_room.w / 2;
                 int curr_y = new_room.y + new_room.h / 2;
                 
-                // Determine connection point
                 int door_x = (rand() % 2 == 0) ? curr_x : prev_x;
                 int door_y = (door_x == curr_x) ? prev_y : curr_y;
 
@@ -157,7 +156,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     h_line(map, prev_x, curr_x, curr_y);
                 }
 
-                // Chance to place a blocker on the path to this room
                 if (rand() % 100 < 20) {
                     int idx = door_y * map->width + door_x;
                     map->tiles[idx].type = TILE_BLOCKER;
@@ -165,7 +163,6 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     map->tiles[idx].blocks_sight = true;
                     map->tiles[idx].link_id = next_link_id;
 
-                    // Place trigger in a previous room
                     int r_idx = rand() % num_rooms;
                     int tx = rooms[r_idx].x + rand() % rooms[r_idx].w;
                     int ty = rooms[r_idx].y + rand() % rooms[r_idx].h;
@@ -181,6 +178,8 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = new_room.x + new_room.w / 2;
                         registry->entities[p].y = new_room.y + new_room.h / 2;
+                        // Place Stairs Up at player start
+                        map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].type = TILE_STAIRS_UP;
                     }
                 }
             }
@@ -190,6 +189,13 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
             }
             rooms[num_rooms++] = new_room;
         }
+    }
+
+    // Place Stairs Down in the last room
+    if (num_rooms > 1) {
+        int sx = rooms[num_rooms-1].x + rooms[num_rooms-1].w / 2;
+        int sy = rooms[num_rooms-1].y + rooms[num_rooms-1].h / 2;
+        map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
     }
 }
 
@@ -217,10 +223,23 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
                     if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                         registry->entities[p].x = x;
                         registry->entities[p].y = y;
+                        map->tiles[y * map->width + x].type = TILE_STAIRS_UP;
                         player_placed = true;
                         break;
                     }
                 }
+                break;
+            }
+        }
+    }
+
+    // Place Stairs Down at a distant floor
+    bool stairs_placed = false;
+    for (int y = map->height - 2; y > 1 && !stairs_placed; y--) {
+        for (int x = map->width - 2; x > 1; x--) {
+            if (map->tiles[y * map->width + x].type == TILE_FLOOR) {
+                map->tiles[y * map->width + x].type = TILE_STAIRS_DOWN;
+                stairs_placed = true;
                 break;
             }
         }
@@ -286,6 +305,7 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
                         if (registry->entities[p].active && (registry->entities[p].components & COMP_PLAYER)) {
                             registry->entities[p].x = x + w / 2;
                             registry->entities[p].y = y + h / 2;
+                            map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].type = TILE_STAIRS_UP;
                         }
                     }
                 } else if (rand() % 100 < 30) {
@@ -309,7 +329,6 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
             carve_thick_line(map, x1, y2, x2, y2);
         }
 
-        // Logical link: block the entrance to some rooms
         if (rand() % 100 < 15) {
             int bx = rooms[i].x + rooms[i].w / 2;
             int by = rooms[i].y + rooms[i].h / 2;
@@ -326,6 +345,12 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
             map->tiles[ty * map->width + tx].link_id = next_link_id;
             next_link_id++;
         }
+    }
+
+    if (num_rooms > 1) {
+        int sx = rooms[num_rooms-1].x + rooms[num_rooms-1].w / 2;
+        int sy = rooms[num_rooms-1].y + rooms[num_rooms-1].h / 2;
+        map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
     }
 
     for (int i = 0; i < 2; i++) {

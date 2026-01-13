@@ -9,6 +9,7 @@ typedef enum {
     TILE_WALL,
     TILE_CHASM,
     TILE_STAIRS_DOWN,
+    TILE_STAIRS_UP,
     TILE_BLOCKER, // Generic: Door, Forcefield, Gate
     TILE_TRIGGER  // Generic: Key, Lever, Terminal
 } TileType;
