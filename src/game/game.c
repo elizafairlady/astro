@@ -39,6 +39,7 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
     if (dist > max_dist) return;
 
     bool was_opaque = false;
+    float next_start_slope = start_slope;
 
     for (int i = dist; i >= 0; i--) {
         int dx = 0, dy = 0;
@@ -72,15 +73,15 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
         bool current_opaque = map->tiles[map_y * map->width + map_x].blocks_sight;
 
         if (was_opaque && !current_opaque) {
-            start_slope = l_slope;
+            next_start_slope = l_slope;
         } else if (!was_opaque && current_opaque && dist < max_dist) {
-            compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, l_slope, octant);
+            compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, l_slope, octant);
         }
         was_opaque = current_opaque;
     }
 
     if (!was_opaque && dist < max_dist) {
-        compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, end_slope, octant);
+        compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, end_slope, octant);
     }
 }
 
