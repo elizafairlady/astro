@@ -19,8 +19,6 @@ bool terminal_init(Terminal* term, const char* title, int screen_w, int screen_h
         return false;
     }
     
-    // Set magenta or specific key as transparent if needed, 
-    // but usually PNG alpha is handled by SDL_image
     term->tileset = SDL_CreateTextureFromSurface(term->renderer, surface);
     SDL_FreeSurface(surface);
 
