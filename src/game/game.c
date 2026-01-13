@@ -32,6 +32,10 @@ void game_update(GameState* state) {
         return;
     }
 
+    // Process world systems before the entity scheduler to ensure immediate feedback
+    system_tile_timers(state);
+    system_projectiles(state);
+
     if (state->current_scene != SCENE_PLAYING) return;
 
     while (state->is_running && state->current_scene == SCENE_PLAYING) {
@@ -44,8 +48,6 @@ void game_update(GameState* state) {
             }
         }
         if (!actor || actor->energy < ACTION_COST) {
-            system_tile_timers(state);
-            system_projectiles(state);
             for (int i = 0; i < state->registry.count; i++) {
                 if (state->registry.entities[i].active) state->registry.entities[i].energy += state->registry.entities[i].speed;
             }
@@ -105,21 +107,25 @@ static void system_tile_timers(GameState* state) {
         Tile* t = &state->map.tiles[i];
         if (t->type == TILE_PRESSURE_PLATE) {
             bool occupied = false;
+            int tx = i % state->map.width;
+            int ty = i / state->map.width;
+
             for (int j = 0; j < state->registry.count; j++) {
                 Entity* e = &state->registry.entities[j];
-                if (e->active && e->x == (i % state->map.width) && e->y == (i / state->map.width)) {
+                if (e->active && e->x == tx && e->y == ty) {
                     occupied = true;
                     break;
                 }
             }
+
             if (occupied) {
+                t->timer = 2; // Hold open for 2 ticks after stepping off
                 for (int k = 0; k < state->map.width * state->map.height; k++) {
                     if (state->map.tiles[k].link_id == t->link_id && state->map.tiles[k].type == TILE_BLOCKER) {
                         state->map.tiles[k].blocks_move = false;
                         state->map.tiles[k].blocks_sight = false;
                     }
                 }
-                t->timer = 3;
             } else if (t->timer > 0) {
                 t->timer--;
                 if (t->timer == 0) {
