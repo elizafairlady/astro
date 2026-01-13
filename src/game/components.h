@@ -1,0 +1,46 @@
+#ifndef COMPONENTS_H
+#define COMPONENTS_H
+
+#include <SDL2/SDL.h>
+#include <stdint.h>
+#include <stdbool.h>
+
+typedef enum {
+    DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT
+} Direction;
+
+typedef struct { 
+    int x, y; 
+    Direction facing; 
+} Position;
+
+typedef struct { 
+    uint16_t glyph; 
+    SDL_Color color; 
+} Render;
+
+typedef struct { 
+    int hp, max_hp; 
+    bool god_mode;
+} Health;
+
+typedef struct { 
+    int energy, speed; 
+} Energy;
+
+typedef struct { 
+    int vision, hearing, hunt_timer; 
+} Senses;
+
+typedef struct { 
+    int items[10]; 
+    int count; 
+} Inventory;
+
+typedef struct { 
+    int type; 
+    int state; 
+    int timer; 
+} AI;
+
+#endif

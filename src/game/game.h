@@ -41,13 +41,10 @@ typedef struct {
     Scene current_scene;
 } GameState;
 
-// Core Lifecycle
 void game_init(GameState* state, int width, int height);
 void game_free(GameState* state);
 void game_update(GameState* state);
 void game_render(GameState* state, Terminal* term);
-
-// Systems
 void game_log(GameState* state, const char* fmt, ...);
 void game_compute_fov(GameState* state);
 

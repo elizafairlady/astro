@@ -2,73 +2,57 @@
 
 extern void handle_trigger(GameState* state, Tile* tile);
 
-void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
-    int nx = e->x + dx;
-    int ny = e->y + dy;
+void system_movement(GameState* state, int id, int dx, int dy) {
+    EntityRegistry* reg = &state->registry;
+    int nx = reg->pos[id].x + dx;
+    int ny = reg->pos[id].y + dy;
 
     if (nx < 0 || nx >= state->map.width || ny < 0 || ny >= state->map.height) return;
 
-    if (dx > 0) e->facing = DIR_RIGHT;
-    else if (dx < 0) e->facing = DIR_LEFT;
-    else if (dy > 0) e->facing = DIR_DOWN;
-    else if (dy < 0) e->facing = DIR_UP;
+    if (dx > 0) reg->pos[id].facing = DIR_RIGHT;
+    else if (dx < 0) reg->pos[id].facing = DIR_LEFT;
+    else if (dy > 0) reg->pos[id].facing = DIR_DOWN;
+    else if (dy < 0) reg->pos[id].facing = DIR_UP;
 
-    Tile* target_tile = &state->map.tiles[ny * state->map.width + nx];
+    Tile* t = &state->map.tiles[ny * state->map.width + nx];
 
-    if (e->type == ET_PLAYER) {
-        if (target_tile->type == TILE_TRIGGER) { handle_trigger(state, target_tile); return; }
-        if (target_tile->type == TILE_BLOCKER && target_tile->blocks_move) {
-            game_log(state, "The way is blocked.");
-            return;
-        }
+    if (reg->mask[id] & COMP_PLAYER) {
+        if (t->type == TILE_TRIGGER) { handle_trigger(state, t); return; }
+        if (t->type == TILE_BLOCKER && t->blocks_move) { game_log(state, "The way is blocked."); return; }
     }
 
-    for (int i = 0; i < state->registry.count; i++) {
-        Entity* target = &state->registry.entities[i];
-        if (target->active && target != e && target->x == nx && target->y == ny) {
-            if (target->components & COMP_PUSHABLE) {
+    for (int i = 0; i < reg->count; i++) {
+        if (reg->active[i] && i != id && reg->pos[i].x == nx && reg->pos[i].y == ny) {
+            if (reg->mask[i] & COMP_PUSHABLE) {
                 int px = nx + dx, py = ny + dy;
-                if (px >= 0 && px < state->map.width && py >= 0 && py < state->map.height) {
-                    if (!state->map.tiles[py * state->map.width + px].blocks_move) {
-                        target->x = px; target->y = py;
-                        e->x = nx; e->y = ny;
-                        return;
-                    }
+                if (px >= 0 && px < state->map.width && py >= 0 && py < state->map.height && !state->map.tiles[py * state->map.width + px].blocks_move) {
+                    reg->pos[i].x = px; reg->pos[i].y = py;
+                    reg->pos[id].x = nx; reg->pos[id].y = ny;
                 }
                 return;
             }
-            if (target->components & COMP_HEALTH) {
-                if (target->type == ET_PLAYER && target->god_mode) {
-                    return; // Invincible
-                }
-                
-                int damage = 2;
-                target->hp -= damage;
-                game_log(state, "%s hit %s for %d dmg!", (e->type == ET_PLAYER ? "You" : "Enemy"), (target->type == ET_PLAYER ? "you" : "enemy"), damage);
-                if (target->hp <= 0) {
-                    target->active = false;
-                    game_log(state, "The %s dies!", (target->type == ET_PLAYER ? "player" : "enemy"));
-                    if (target->type == ET_PLAYER) state->current_scene = SCENE_GAME_OVER;
+            if (reg->mask[i] & COMP_HEALTH) {
+                if (reg->health[i].god_mode) return;
+                reg->health[i].hp -= 2;
+                game_log(state, "%s hits %s for 2 dmg!", (reg->mask[id] & COMP_PLAYER ? "You" : "Enemy"), (reg->mask[i] & COMP_PLAYER ? "you" : "enemy"));
+                if (reg->health[i].hp <= 0) {
+                    reg->active[i] = false;
+                    if (reg->mask[i] & COMP_PLAYER) state->current_scene = SCENE_GAME_OVER;
                 }
                 return;
             }
         }
     }
 
-    if (!target_tile->blocks_move) {
-        e->x = nx;
-        e->y = ny;
-        
-        if (e->type == ET_PLAYER) {
-            for (int i = 0; i < state->registry.count; i++) {
-                Entity* item = &state->registry.entities[i];
-                if (item->active && item->x == e->x && item->y == e->y && (item->components & COMP_ITEM)) {
-                    if (e->inventory_count < MAX_INVENTORY) {
-                        e->inventory[e->inventory_count++] = i;
-                        item->active = false;
+    if (!t->blocks_move) {
+        reg->pos[id].x = nx; reg->pos[id].y = ny;
+        if (reg->mask[id] & COMP_PLAYER) {
+            for (int i = 0; i < reg->count; i++) {
+                if (reg->active[i] && (reg->mask[i] & COMP_ITEM) && reg->pos[i].x == nx && reg->pos[i].y == ny) {
+                    if (reg->inv[id].count < 10) {
+                        reg->inv[id].items[reg->inv[id].count++] = i;
+                        reg->active[i] = false;
                         game_log(state, "You picked up an item.");
-                    } else {
-                        game_log(state, "Your inventory is full.");
                     }
                 }
             }
