@@ -216,9 +216,28 @@ static void handle_stairs(GameState* state, Entity* e, bool down) {
     game_free(state);
     state->map.tiles = malloc(sizeof(Tile) * state->map.width * state->map.height);
     state->registry.count = 0;
+    for (int i = 0; i < MAX_ENTITIES; i++) state->registry.entities[i].active = false;
     state->registry.entities[state->registry.count++] = player_save;
     map_generate(&state->map, &state->registry, state->depth);
     game_compute_fov(state);
+}
+
+static void system_handle_stairs(GameState* state, Entity* player, bool down) {
+    Tile* current_tile = &state->map.tiles[player->y * state->map.width + player->x];
+    
+    if (down) {
+        if (current_tile->type == TILE_STAIRS_DOWN) {
+            handle_stairs(state, player, true);
+        } else {
+            game_log(state, "There are no stairs leading down here.");
+        }
+    } else {
+        if (current_tile->type == TILE_STAIRS_UP) {
+            handle_stairs(state, player, false);
+        } else {
+            game_log(state, "There are no stairs leading up here.");
+        }
+    }
 }
 
 /* --- CONTROLLER: MOVEMENT & COMBAT --- */
@@ -239,8 +258,6 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
 
     // Interaction logic
     if (e->type == ET_PLAYER) {
-        if (target_tile->type == TILE_STAIRS_DOWN) { handle_stairs(state, e, true); return; }
-        if (target_tile->type == TILE_STAIRS_UP)   { handle_stairs(state, e, false); return; }
         if (target_tile->type == TILE_KEY)         { handle_key(state, target_tile); return; }
         if (target_tile->type == TILE_TRIGGER)     { handle_trigger(state, target_tile); return; }
         if (target_tile->type == TILE_BLOCKER && target_tile->blocks_move) {
@@ -392,9 +409,11 @@ void game_update(GameState* state) {
                 case CMD_MOVE_DOWN:  dy = 1;  break;
                 case CMD_MOVE_LEFT:  dx = -1; break;
                 case CMD_MOVE_RIGHT: dx = 1;  break;
+                case CMD_STAIRS_DOWN: system_handle_stairs(state, actor, true); break;
+                case CMD_STAIRS_UP:   system_handle_stairs(state, actor, false); break;
                 default: break;
             }
-            entity_move_or_attack(state, actor, dx, dy);
+            if (dx != 0 || dy != 0) entity_move_or_attack(state, actor, dx, dy);
             actor->energy -= ACTION_COST;
             state->turn_count++;
             state->next_command = CMD_NONE;

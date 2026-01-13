@@ -20,7 +20,9 @@ typedef enum {
     CMD_MOVE_DOWN,
     CMD_MOVE_LEFT,
     CMD_MOVE_RIGHT,
-    CMD_WAIT
+    CMD_WAIT,
+    CMD_STAIRS_UP,
+    CMD_STAIRS_DOWN
 } Command;
 
 typedef struct {

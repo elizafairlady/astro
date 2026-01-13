@@ -188,6 +188,7 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
                         registry->entities[p].x = x + w / 2;
                         registry->entities[p].y = y + h / 2;
                         map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].type = TILE_STAIRS_UP;
+                        map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].blocks_move = false;
                     }
                 }
             }
@@ -198,6 +199,7 @@ static void gen_human_outpost(Map* map, EntityRegistry* registry, int depth) {
     int sx = rooms[num_rooms-1].rect.x + rooms[num_rooms-1].rect.w / 2;
     int sy = rooms[num_rooms-1].rect.y + rooms[num_rooms-1].rect.h / 2;
     map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
+    map->tiles[sy * map->width + sx].blocks_move = false;
 
     for (int i = 1; i < num_rooms - 1; i++) {
         if (rooms[i].connections == 1 && rand() % 100 < 40) {
@@ -267,6 +269,7 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
                         registry->entities[p].x = x;
                         registry->entities[p].y = y;
                         map->tiles[y * map->width + x].type = TILE_STAIRS_UP;
+                        map->tiles[y * map->width + x].blocks_move = false;
                         player_placed = true;
                         break;
                     }
@@ -281,6 +284,7 @@ static void gen_asteroid_caves(Map* map, EntityRegistry* registry, int depth) {
         for (int x = map->width - 3; x > 2; x--) {
             if (map->tiles[y * map->width + x].type == TILE_FLOOR) {
                 map->tiles[y * map->width + x].type = TILE_STAIRS_DOWN;
+                map->tiles[y * map->width + x].blocks_move = false;
                 stairs_placed = true;
                 break;
             }
@@ -348,6 +352,7 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
                             registry->entities[p].x = x + w / 2;
                             registry->entities[p].y = y + h / 2;
                             map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].type = TILE_STAIRS_UP;
+                            map->tiles[registry->entities[p].y * map->width + registry->entities[p].x].blocks_move = false;
                         }
                     }
                 } else if (rand() % 100 < 30) {
@@ -375,6 +380,7 @@ static void gen_maze_outpost(Map* map, EntityRegistry* registry, int depth) {
     int sx = rooms[num_rooms-1].x + rooms[num_rooms-1].w / 2;
     int sy = rooms[num_rooms-1].y + rooms[num_rooms-1].h / 2;
     map->tiles[sy * map->width + sx].type = TILE_STAIRS_DOWN;
+    map->tiles[sy * map->width + sx].blocks_move = false;
 }
 
 void map_generate(Map* map, EntityRegistry* registry, int depth) {

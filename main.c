@@ -44,7 +44,11 @@ int main(int argc, char* argv[]) {
                             game.next_command = CMD_MOVE_RIGHT;
                             break;
                         case SDLK_PERIOD:
-                            game.next_command = CMD_WAIT;
+                            if (SDL_GetModState() & KMOD_SHIFT) game.next_command = CMD_STAIRS_DOWN;
+                            else game.next_command = CMD_WAIT;
+                            break;
+                        case SDLK_COMMA:
+                            if (SDL_GetModState() & KMOD_SHIFT) game.next_command = CMD_STAIRS_UP;
                             break;
                     }
                 }
