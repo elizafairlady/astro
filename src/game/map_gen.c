@@ -68,7 +68,12 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
         for (int j=0; j<num; j++) if (r.x < rooms[j].rect.x+rooms[j].rect.w && r.x+r.w > rooms[j].rect.x && r.y < rooms[j].rect.y+rooms[j].rect.h && r.y+r.h > rooms[j].rect.y) hit = true;
         if (!hit) {
             apply_room_to_map(map, r); rooms[num].rect = r; rooms[num].connections = 0; rooms[num].parent_index = -1;
-            if (num > 0) { int p = rand()%num; rooms[num].parent_index = p; h_line(map, rooms[p].rect.x+rooms[p].rect.w/2, r.x+w/2, rooms[p].rect.y+h/2); v_line(map, rooms[p].rect.y+rooms[p].rect.h/2, r.y+h/2, r.x+w/2); rooms[p].connections++; rooms[num].connections++; }
+            if (num > 0) { 
+                int p = rand()%num; rooms[num].parent_index = p; 
+                h_line(map, rooms[p].rect.x+rooms[p].rect.w/2, r.x+w/2, rooms[p].rect.y+h/2); 
+                v_line(map, rooms[p].rect.y+rooms[p].rect.h/2, r.y+h/2, r.x+w/2); 
+                rooms[p].connections++; rooms[num].connections++; 
+            }
             else { reg->pos[0].x = x+w/2; reg->pos[0].y = y+h/2; }
             num++;
         }
@@ -82,22 +87,34 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
     }
 
     map->tiles[(rooms[num-1].rect.y+rooms[num-1].rect.h/2)*map->width + rooms[num-1].rect.x+rooms[num-1].rect.w/2].type = TILE_STAIRS_DOWN;
+
     for (int i=1; i<num; i++) {
-        if (!rooms[i].on_critical_path && rand()%100 < 30) {
+        if (rand()%100 < 30) {
             int lid = next_lid++;
-            for (int ry=rooms[i].rect.y-1; ry<=rooms[i].rect.y+rooms[i].rect.h; ry++) for (int rx=rooms[i].rect.x-1; rx<=rooms[i].rect.x+rooms[i].rect.w; rx++) {
-                if (rx>=0 && rx<map->width && ry>=0 && ry<map->height) {
-                    int idx = ry*map->width+rx;
-                    if (map->tiles[idx].type == TILE_FLOOR && (rx<rooms[i].rect.x || rx>=rooms[i].rect.x+rooms[i].rect.w || ry<rooms[i].rect.y || ry>=rooms[i].rect.y+rooms[i].rect.h)) {
-                        map->tiles[idx].type = TILE_BLOCKER; map->tiles[idx].blocks_move = true; map->tiles[idx].blocks_sight = true; map->tiles[idx].link_id = lid;
+            for (int ry=rooms[i].rect.y-1; ry<=rooms[i].rect.y+rooms[i].rect.h; ry++) {
+                for (int rx=rooms[i].rect.x-1; rx<=rooms[i].rect.x+rooms[i].rect.w; rx++) {
+                    if (rx>=0 && rx<map->width && ry>=0 && ry<map->height) {
+                        int idx = ry*map->width+rx;
+                        if (map->tiles[idx].type == TILE_FLOOR && (rx<rooms[i].rect.x || rx>=rooms[i].rect.x+rooms[i].rect.w || ry<rooms[i].rect.y || ry>=rooms[i].rect.y+rooms[i].rect.h)) {
+                            map->tiles[idx].type = TILE_BLOCKER; map->tiles[idx].blocks_move = true; map->tiles[idx].blocks_sight = true; map->tiles[idx].link_id = lid;
+                        }
                     }
                 }
             }
-            int p_idx = rooms[i].parent_index;
-            // Use room index i to offset key placement within the parent room to prevent stacking
-            int offset_x = 1 + (i % (rooms[p_idx].rect.w - 2));
-            int offset_y = 1 + ((i / (rooms[p_idx].rect.w - 2)) % (rooms[p_idx].rect.h - 2));
-            spawn_entity(reg, rooms[p_idx].rect.x + offset_x, rooms[p_idx].rect.y + offset_y, ET_KEY, lid);
+            
+            int key_room = -1;
+            for (int j = 1; j < i; j++) {
+                if (!rooms[j].on_critical_path) {
+                    key_room = j;
+                    if (rand()%2 == 0) break;
+                }
+            }
+
+            if (key_room == -1) key_room = (rooms[i].parent_index == 0) ? i : rooms[i].parent_index;
+
+            int kx = rooms[key_room].rect.x + 1 + (rand() % (rooms[key_room].rect.w - 2));
+            int ky = rooms[key_room].rect.y + 1 + (rand() % (rooms[key_room].rect.h - 2));
+            spawn_entity(reg, kx, ky, ET_KEY, lid);
         }
         spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_RAT, 0);
     }
