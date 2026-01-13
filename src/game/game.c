@@ -198,6 +198,17 @@ void game_update(GameState* state) {
 }
 
 void game_render(GameState* state, Terminal* term) {
+    int px = 0, py = 0;
+    for (int i = 0; i < state->registry.count; i++) {
+        if (state->registry.entities[i].active && (state->registry.entities[i].components & COMP_PLAYER)) {
+            px = state->registry.entities[i].x;
+            py = state->registry.entities[i].y;
+            break;
+        }
+    }
+
+    float max_fov_dist = 20.0f;
+
     for (int y = 0; y < state->map.height; y++) {
         for (int x = 0; x < state->map.width; x++) {
             Tile* tile = &state->map.tiles[y * state->map.width + x];
@@ -208,22 +219,42 @@ void game_render(GameState* state, Terminal* term) {
             }
 
             uint16_t glyph = ' ';
-            SDL_Color fg = {50, 50, 50, 255}; // Dim for explored
+            SDL_Color fg;
             SDL_Color bg = {0, 0, 0, 255};
 
             if (tile->visible) {
-                fg = (SDL_Color){150, 150, 150, 255}; // Bright for visible
-            }
+                float dx = (float)(x - px);
+                float dy = (float)(y - py);
+                float dist = sqrtf(dx*dx + dy*dy);
+                
+                // Calculate a visibility factor (1.0 at player, 0.0 at max distance)
+                float factor = 1.0f - (dist / max_fov_dist);
+                if (factor < 0.2f) factor = 0.2f; // Minimum brightness for visible tiles
 
-            switch (tile->type) {
-                case TILE_FLOOR: glyph = '.'; break;
-                case TILE_WALL:  
-                    glyph = '#'; 
-                    if (tile->visible) fg = (SDL_Color){200, 200, 200, 255};
-                    else fg = (SDL_Color){80, 80, 80, 255};
-                    break;
-                default: break;
+                if (tile->type == TILE_WALL) {
+                    fg.r = (Uint8)(200 * factor);
+                    fg.g = (Uint8)(200 * factor);
+                    fg.b = (Uint8)(200 * factor);
+                    fg.a = 255;
+                    glyph = '#';
+                } else {
+                    fg.r = (Uint8)(150 * factor);
+                    fg.g = (Uint8)(150 * factor);
+                    fg.b = (Uint8)(150 * factor);
+                    fg.a = 255;
+                    glyph = '.';
+                }
+            } else {
+                // Explored but not visible
+                if (tile->type == TILE_WALL) {
+                    fg = (SDL_Color){40, 40, 40, 255};
+                    glyph = '#';
+                } else {
+                    fg = (SDL_Color){30, 30, 30, 255};
+                    glyph = '.';
+                }
             }
+            
             terminal_put(term, x, y, glyph, fg, bg);
         }
     }
@@ -231,7 +262,6 @@ void game_render(GameState* state, Terminal* term) {
     for (int i = 0; i < state->registry.count; i++) {
         Entity* e = &state->registry.entities[i];
         if (e->active && (e->components & COMP_RENDER) && (e->components & COMP_POSITION)) {
-            // Only render entities if they are in visible tiles
             if (state->map.tiles[e->y * state->map.width + e->x].visible) {
                 terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 0});
             }
