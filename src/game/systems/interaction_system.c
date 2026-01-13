@@ -59,15 +59,18 @@ void system_inventory_use(GameState* state) {
         game_log(state, "You drink a health potion. You feel better.");
     } else if (item->type == ET_KEY) {
         bool used = false;
+        int key_id = item->timer; // link_id stored in timer
+        
         for (int dy = -1; dy <= 1; dy++) {
             for (int dx = -1; dx <= 1; dx++) {
                 int nx = p->x + dx, ny = p->y + dy;
                 if (nx < 0 || nx >= state->map.width || ny < 0 || ny >= state->map.height) continue;
                 Tile* t = &state->map.tiles[ny * state->map.width + nx];
-                if (t->type == TILE_BLOCKER && t->link_id == item->timer) {
-                    game_log(state, "You use the keycard. Security locks disengaged.");
+                if (t->type == TILE_BLOCKER && t->link_id == key_id) {
+                    game_log(state, "Security clearance accepted. Doors opened.");
+                    // Open ALL blockers with this ID
                     for (int i = 0; i < state->map.width * state->map.height; i++) {
-                        if (state->map.tiles[i].link_id == t->link_id && state->map.tiles[i].type == TILE_BLOCKER) {
+                        if (state->map.tiles[i].link_id == key_id && state->map.tiles[i].type == TILE_BLOCKER) {
                             state->map.tiles[i].type = TILE_FLOOR;
                             state->map.tiles[i].blocks_move = false;
                             state->map.tiles[i].blocks_sight = false;
@@ -80,7 +83,7 @@ void system_inventory_use(GameState* state) {
             if (used) break;
         }
         if (!used) {
-            game_log(state, "There is nothing to use this key on here.");
+            game_log(state, "This keycard doesn't match any nearby locks.");
             return;
         }
     }

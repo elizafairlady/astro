@@ -24,6 +24,18 @@ static void render_ui(GameState* state, Terminal* term) {
     }
 }
 
+static SDL_Color get_link_color(int link_id) {
+    switch (link_id) {
+        case 1: return (SDL_Color){255, 50, 50, 255};   // Red
+        case 2: return (SDL_Color){50, 100, 255, 255};  // Blue
+        case 3: return (SDL_Color){50, 255, 50, 255};   // Green
+        case 4: return (SDL_Color){255, 255, 50, 255};  // Yellow
+        case 5: return (SDL_Color){255, 50, 255, 255};  // Magenta
+        case 6: return (SDL_Color){50, 255, 255, 255};  // Cyan
+        default: return (SDL_Color){200, 200, 200, 255}; // White/Gray
+    }
+}
+
 static void render_map(GameState* state, Terminal* term) {
     Entity* p = &state->registry.entities[0];
     float max_dist = 20.0f;
@@ -38,7 +50,10 @@ static void render_map(GameState* state, Terminal* term) {
                 float factor = fmaxf(0.2f, 1.0f - (dist / max_dist));
                 switch(t->type) {
                     case TILE_WALL: glyph = '#'; fg = (SDL_Color){(Uint8)(200*factor), (Uint8)(200*factor), (Uint8)(200*factor), 255}; break;
-                    case TILE_BLOCKER: glyph = t->blocks_move ? 'X' : '/'; fg = (SDL_Color){255, 0, 0, 255}; break;
+                    case TILE_BLOCKER: 
+                        glyph = t->blocks_move ? 'X' : '/'; 
+                        fg = get_link_color(t->link_id);
+                        break;
                     case TILE_TRIGGER: glyph = '&'; fg = (SDL_Color){0, 255, 255, 255}; break;
                     case TILE_PRESSURE_PLATE: glyph = '_'; fg = (SDL_Color){150, 150, 150, 255}; break;
                     case TILE_KEY: glyph = 'k'; fg = (SDL_Color){255, 255, 0, 255}; break;
@@ -49,7 +64,11 @@ static void render_map(GameState* state, Terminal* term) {
             } else {
                 switch(t->type) {
                     case TILE_WALL: glyph = '#'; break;
-                    case TILE_BLOCKER: glyph = t->blocks_move ? 'X' : '/'; break;
+                    case TILE_BLOCKER: 
+                        glyph = t->blocks_move ? 'X' : '/'; 
+                        fg = get_link_color(t->link_id);
+                        fg.r /= 2; fg.g /= 2; fg.b /= 2; // Dim for explored
+                        break;
                     case TILE_STAIRS_DOWN: glyph = '>'; break;
                     case TILE_STAIRS_UP: glyph = '<'; break;
                     default: glyph = '.'; break;
@@ -84,7 +103,7 @@ static void render_inventory(GameState* state, Terminal* term) {
         for (int i = 0; i < p->inventory_count; i++) {
             Entity* item = &state->registry.entities[p->inventory[i]];
             const char* name = (item->type == ET_POTION) ? "Health Potion" : "Keycard";
-            SDL_Color fg = (i == state->inventory_cursor) ? yellow : white;
+            SDL_Color fg = (i == state->inventory_cursor) ? yellow : item->color;
             char buf[40];
             snprintf(buf, sizeof(buf), "%c %s", (i == state->inventory_cursor ? '>' : '-'), name);
             draw_text(term, win_x + 1, win_y + 3 + i, buf, fg, (SDL_Color){20, 20, 20, 255});
