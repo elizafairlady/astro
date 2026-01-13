@@ -28,7 +28,7 @@ void compute_fov(GameState* state) {
 
     // Compute 8 octants
     for (int octant = 0; octant < 8; octant++) {
-        compute_fov_recursive(&state->map, player->x, player->y, 1, 20, 1.0, 0.0, octant);
+        compute_fov_recursive(&state->map, player->x, player->y, 1, 20, 1.0f, 0.0f, octant);
     }
 }
 
@@ -39,7 +39,6 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
     if (dist > max_dist) return;
 
     bool was_opaque = false;
-    float next_start_slope = start_slope;
 
     for (int i = dist; i >= 0; i--) {
         int dx = 0, dy = 0;
@@ -60,28 +59,41 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
 
         if (map_x < 0 || map_x >= map->width || map_y < 0 || map_y >= map->height) continue;
 
-        float l_slope = (float)(i + 0.5) / (dist - 0.5);
-        float r_slope = (float)(i - 0.5) / (dist + 0.5);
+        float l_slope = (float)(i + 0.5f) / (dist - 0.5f);
+        float r_slope = (float)(i - 0.5f) / (dist + 0.5f);
 
         if (start_slope < r_slope) continue;
         if (end_slope > l_slope) break;
 
-        // Set visible
-        map->tiles[map_y * map->width + map_x].visible = true;
-        map->tiles[map_y * map->width + map_x].explored = true;
+        // Set visible if within range
+        if (dist * dist + i * i <= max_dist * max_dist) {
+            map->tiles[map_y * map->width + map_x].visible = true;
+            map->tiles[map_y * map->width + map_x].explored = true;
+        }
 
         bool current_opaque = map->tiles[map_y * map->width + map_x].blocks_sight;
 
-        if (was_opaque && !current_opaque) {
-            next_start_slope = l_slope;
-        } else if (!was_opaque && current_opaque && dist < max_dist) {
-            compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, l_slope, octant);
+        if (was_opaque) {
+            if (current_opaque) {
+                // Still in a wall, keep moving right to find a gap
+                continue;
+            } else {
+                // Transition from wall to floor: clip the start slope
+                was_opaque = false;
+                start_slope = l_slope;
+            }
+        } else {
+            if (current_opaque && dist < max_dist) {
+                // Transition from floor to wall: recurse for the gap found so far
+                compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, l_slope, octant);
+                was_opaque = true;
+            }
         }
-        was_opaque = current_opaque;
     }
 
+    // If the row ended on a floor tile, recurse for the next row
     if (!was_opaque && dist < max_dist) {
-        compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, next_start_slope, end_slope, octant);
+        compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, end_slope, octant);
     }
 }
 
