@@ -10,6 +10,19 @@
 #define DEFAULT_SPEED 100
 
 typedef enum {
+    DIR_UP,
+    DIR_DOWN,
+    DIR_LEFT,
+    DIR_RIGHT
+} Direction;
+
+typedef enum {
+    ET_PLAYER,
+    ET_RAT,
+    ET_SPIDER
+} EntityType;
+
+typedef enum {
     COMP_NONE      = 0,
     COMP_POSITION  = 1 << 0,
     COMP_RENDER    = 1 << 1,
@@ -21,9 +34,11 @@ typedef enum {
 typedef struct {
     bool active;
     ComponentMask components;
+    EntityType type;
 
     // Position Component
     int x, y;
+    Direction facing;
 
     // Render Component
     uint16_t glyph;
@@ -36,6 +51,10 @@ typedef struct {
     // Energy/Speed System
     int energy;
     int speed;
+
+    // AI/Senses
+    int vision_radius;
+    int hearing_radius;
 
 } Entity;
 

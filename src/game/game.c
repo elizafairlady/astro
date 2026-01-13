@@ -28,7 +28,7 @@ void compute_fov(GameState* state) {
 
     // Compute 8 octants
     for (int octant = 0; octant < 8; octant++) {
-        compute_fov_recursive(&state->map, player->x, player->y, 1, 20, 1.0f, 0.0f, octant);
+        compute_fov_recursive(&state->map, player->x, player->y, 1, player->vision_radius, 1.0f, 0.0f, octant);
     }
 }
 
@@ -43,7 +43,6 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
 
     for (int i = dist; i >= 0; i--) {
         int dx = 0, dy = 0;
-        // Octant transformation logic
         switch(octant) {
             case 0: dx = dist; dy = -i; break;
             case 1: dx = i; dy = -dist; break;
@@ -60,14 +59,12 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
 
         if (map_x < 0 || map_x >= map->width || map_y < 0 || map_y >= map->height) continue;
 
-        // Strict slope calculation to prevent diagonal leaks
         float l_slope = (float)(i + 0.5f) / (float)(dist - 0.5f);
         float r_slope = (float)(i - 0.5f) / (float)(dist + 0.5f);
 
         if (start_slope < r_slope) continue;
         if (end_slope > l_slope) break;
 
-        // Set visible if within range
         if (dist * dist + i * i <= max_dist * max_dist) {
             map->tiles[map_y * map->width + map_x].visible = true;
             map->tiles[map_y * map->width + map_x].explored = true;
@@ -102,32 +99,31 @@ void game_init(GameState* state, int width, int height) {
     state->turn_count = 0;
     state->next_command = CMD_NONE;
     
-    // Initialize Map
     state->map.width = width;
     state->map.height = height;
     state->map.tiles = malloc(sizeof(Tile) * width * height);
     
-    // Initialize Registry
     state->registry.count = 0;
     for (int i = 0; i < MAX_ENTITIES; i++) {
         state->registry.entities[i].active = false;
     }
 
-    // Create Player
     Entity* player = &state->registry.entities[state->registry.count++];
     player->active = true;
-    player->components = COMP_POSITION | COMP_RENDER | COMP_PLAYER;
+    player->type = ET_PLAYER;
+    player->components = COMP_POSITION | COMP_RENDER | COMP_PLAYER | COMP_HEALTH;
     player->x = width / 2;
     player->y = height / 2;
+    player->facing = DIR_DOWN;
     player->glyph = '@';
-    player->color = (SDL_Color){255, 255, 0, 255}; // Yellow
+    player->color = (SDL_Color){255, 255, 0, 255};
     player->energy = 0;
     player->speed = DEFAULT_SPEED;
+    player->hp = 30;
+    player->max_hp = 30;
+    player->vision_radius = 20;
 
-    // Generate Map and place entities
     map_generate(&state->map, &state->registry);
-
-    // Initial FOV
     compute_fov(state);
 }
 
@@ -138,23 +134,33 @@ void game_free(GameState* state) {
     }
 }
 
-void game_move_player(GameState* state, int dx, int dy) {
-    for (int i = 0; i < state->registry.count; i++) {
-        Entity* e = &state->registry.entities[i];
-        if (e->active && (e->components & COMP_PLAYER)) {
-            int new_x = e->x + dx;
-            int new_y = e->y + dy;
+static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
+    int nx = e->x + dx;
+    int ny = e->y + dy;
 
-            if (new_x >= 0 && new_x < state->map.width && new_y >= 0 && new_y < state->map.height) {
-                if (!state->map.tiles[new_y * state->map.width + new_x].blocks_move) {
-                    e->x = new_x;
-                    e->y = new_y;
-                    e->energy -= ACTION_COST;
-                    state->turn_count++;
-                    compute_fov(state);
-                }
-            }
+    if (nx < 0 || nx >= state->map.width || ny < 0 || ny >= state->map.height) return;
+
+    // Update facing
+    if (dx > 0) e->facing = DIR_RIGHT;
+    else if (dx < 0) e->facing = DIR_LEFT;
+    else if (dy > 0) e->facing = DIR_DOWN;
+    else if (dy < 0) e->facing = DIR_UP;
+
+    // Check for combat
+    for (int i = 0; i < state->registry.count; i++) {
+        Entity* target = &state->registry.entities[i];
+        if (target->active && target->x == nx && target->y == ny && (target->components & COMP_HEALTH)) {
+            // Simple attack logic
+            target->hp -= 2;
+            if (target->hp <= 0) target->active = false;
+            return;
         }
+    }
+
+    // Move if not blocked
+    if (!state->map.tiles[ny * state->map.width + nx].blocks_move) {
+        e->x = nx;
+        e->y = ny;
     }
 }
 
@@ -163,7 +169,6 @@ void game_update(GameState* state) {
         Entity* actor = NULL;
         int max_energy = -1;
 
-        // Find the entity with the most energy
         for (int i = 0; i < state->registry.count; i++) {
             Entity* e = &state->registry.entities[i];
             if (!e->active) continue;
@@ -173,38 +178,78 @@ void game_update(GameState* state) {
             }
         }
 
-        // If no one has enough energy to act, increment everyone
         if (!actor || actor->energy < ACTION_COST) {
             for (int i = 0; i < state->registry.count; i++) {
                 Entity* e = &state->registry.entities[i];
-                if (e->active) {
-                    e->energy += e->speed;
-                }
+                if (e->active) e->energy += e->speed;
             }
             continue; 
         }
 
-        // An entity is ready to act
         if (actor->components & COMP_PLAYER) {
             if (state->next_command != CMD_NONE) {
+                int dx = 0, dy = 0;
                 switch (state->next_command) {
-                    case CMD_MOVE_UP:    game_move_player(state, 0, -1); break;
-                    case CMD_MOVE_DOWN:  game_move_player(state, 0, 1);  break;
-                    case CMD_MOVE_LEFT:  game_move_player(state, -1, 0); break;
-                    case CMD_MOVE_RIGHT: game_move_player(state, 1, 0);  break;
-                    case CMD_WAIT:       actor->energy -= ACTION_COST;   break;
+                    case CMD_MOVE_UP:    dy = -1; break;
+                    case CMD_MOVE_DOWN:  dy = 1;  break;
+                    case CMD_MOVE_LEFT:  dx = -1; break;
+                    case CMD_MOVE_RIGHT: dx = 1;  break;
+                    case CMD_WAIT:       break;
                     default: break;
                 }
+                if (dx != 0 || dy != 0) entity_move_or_attack(state, actor, dx, dy);
+                actor->energy -= ACTION_COST;
+                state->turn_count++;
                 state->next_command = CMD_NONE;
+                compute_fov(state);
             } else {
-                // Wait for player input
                 return;
             }
         } else if (actor->components & COMP_AI) {
-            // Placeholder for AI logic
+            // AI Logic
+            Entity* player = NULL;
+            for(int i=0; i<state->registry.count; i++) {
+                if (state->registry.entities[i].active && (state->registry.entities[i].components & COMP_PLAYER)) {
+                    player = &state->registry.entities[i];
+                    break;
+                }
+            }
+            if (player) {
+                int dx = player->x - actor->x;
+                int dy = player->y - actor->y;
+                float dist = sqrtf(dx*dx + dy*dy);
+
+                bool can_see = (dist <= actor->vision_radius) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
+                bool can_hear = (dist <= actor->hearing_radius);
+
+                if (actor->type == ET_RAT && (can_see || can_hear)) {
+                    // Rat runs directly at player
+                    int step_x = (dx > 0) ? 1 : (dx < 0 ? -1 : 0);
+                    int step_y = (dy > 0) ? 1 : (dy < 0 ? -1 : 0);
+                    entity_move_or_attack(state, actor, step_x, step_y);
+                } else if (actor->type == ET_SPIDER && (can_see || can_hear)) {
+                    // Spider tries to get behind player
+                    int target_x = player->x;
+                    int target_y = player->y;
+                    switch(player->facing) {
+                        case DIR_UP:    target_y += 1; break;
+                        case DIR_DOWN:  target_y -= 1; break;
+                        case DIR_LEFT:  target_x += 1; break;
+                        case DIR_RIGHT: target_x -= 1; break;
+                    }
+                    int sdx = target_x - actor->x;
+                    int sdy = target_y - actor->y;
+                    if (sdx == 0 && sdy == 0) { // Already behind, attack!
+                        entity_move_or_attack(state, actor, player->x - actor->x, player->y - actor->y);
+                    } else {
+                        int step_x = (sdx > 0) ? 1 : (sdx < 0 ? -1 : 0);
+                        int step_y = (sdy > 0) ? 1 : (sdy < 0 ? -1 : 0);
+                        entity_move_or_attack(state, actor, step_x, step_y);
+                    }
+                }
+            }
             actor->energy -= ACTION_COST;
         } else {
-            // Fallback for active entities without logic
             actor->energy -= ACTION_COST;
         }
     }
@@ -225,7 +270,6 @@ void game_render(GameState* state, Terminal* term) {
     for (int y = 0; y < state->map.height; y++) {
         for (int x = 0; x < state->map.width; x++) {
             Tile* tile = &state->map.tiles[y * state->map.width + x];
-            
             if (!tile->explored) {
                 terminal_put(term, x, y, ' ', (SDL_Color){0,0,0,255}, (SDL_Color){0,0,0,255});
                 continue;
@@ -239,26 +283,17 @@ void game_render(GameState* state, Terminal* term) {
                 float dx = (float)(x - px);
                 float dy = (float)(y - py);
                 float dist = sqrtf(dx*dx + dy*dy);
-                
-                // Calculate a visibility factor (1.0 at player, 0.0 at max distance)
                 float factor = 1.0f - (dist / max_fov_dist);
-                if (factor < 0.2f) factor = 0.2f; // Minimum brightness for visible tiles
+                if (factor < 0.2f) factor = 0.2f;
 
                 if (tile->type == TILE_WALL) {
-                    fg.r = (Uint8)(200 * factor);
-                    fg.g = (Uint8)(200 * factor);
-                    fg.b = (Uint8)(200 * factor);
-                    fg.a = 255;
+                    fg = (SDL_Color){(Uint8)(200 * factor), (Uint8)(200 * factor), (Uint8)(200 * factor), 255};
                     glyph = '#';
                 } else {
-                    fg.r = (Uint8)(150 * factor);
-                    fg.g = (Uint8)(150 * factor);
-                    fg.b = (Uint8)(150 * factor);
-                    fg.a = 255;
+                    fg = (SDL_Color){(Uint8)(150 * factor), (Uint8)(150 * factor), (Uint8)(150 * factor), 255};
                     glyph = '.';
                 }
             } else {
-                // Explored but not visible
                 if (tile->type == TILE_WALL) {
                     fg = (SDL_Color){40, 40, 40, 255};
                     glyph = '#';
@@ -267,7 +302,6 @@ void game_render(GameState* state, Terminal* term) {
                     glyph = '.';
                 }
             }
-            
             terminal_put(term, x, y, glyph, fg, bg);
         }
     }

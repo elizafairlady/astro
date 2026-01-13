@@ -87,6 +87,37 @@ void map_generate(Map* map, EntityRegistry* registry) {
                     v_line(map, prev_y, curr_y, prev_x);
                     h_line(map, prev_x, curr_x, curr_y);
                 }
+
+                // Spawn monsters in rooms (except the first one)
+                if (num_rooms > 0 && registry->count < MAX_ENTITIES) {
+                    int monster_chance = rand() % 100;
+                    if (monster_chance < 40) {
+                        Entity* m = &registry->entities[registry->count++];
+                        m->active = true;
+                        m->x = new_room.x + rand() % new_room.w;
+                        m->y = new_room.y + rand() % new_room.h;
+                        m->energy = 0;
+                        m->speed = 80;
+                        m->hp = 10;
+                        m->max_hp = 10;
+                        m->facing = DIR_DOWN;
+                        m->components = COMP_POSITION | COMP_RENDER | COMP_AI | COMP_HEALTH;
+
+                        if (rand() % 2 == 0) {
+                            m->type = ET_RAT;
+                            m->glyph = 'r';
+                            m->color = (SDL_Color){160, 82, 45, 255}; // Brown
+                            m->vision_radius = 10; // Half of player
+                            m->hearing_radius = 15;
+                        } else {
+                            m->type = ET_SPIDER;
+                            m->glyph = 's';
+                            m->color = (SDL_Color){128, 0, 128, 255}; // Purple
+                            m->vision_radius = 20;
+                            m->hearing_radius = 2;
+                        }
+                    }
+                }
             }
 
             rooms[num_rooms++] = new_room;
@@ -98,6 +129,8 @@ void map_generate(Map* map, EntityRegistry* registry) {
         if (registry->entities[i].components & COMP_PLAYER) {
             registry->entities[i].x = rooms[0].x + rooms[0].w / 2;
             registry->entities[i].y = rooms[0].y + rooms[0].h / 2;
+            registry->entities[i].facing = DIR_DOWN;
+            registry->entities[i].vision_radius = 20;
         }
     }
 }
