@@ -172,19 +172,12 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
         if (target_tile->type == TILE_STAIRS_DOWN) {
             game_log(state, "You descend deeper into the asteroid...");
             state->depth++;
-            
-            // Save player state
             Entity player_save = *e;
-            
-            // Re-init level
             game_free(state);
             state->map.tiles = malloc(sizeof(Tile) * state->map.width * state->map.height);
             state->registry.count = 0;
             for (int i = 0; i < MAX_ENTITIES; i++) state->registry.entities[i].active = false;
-            
-            // Restore player
             state->registry.entities[state->registry.count++] = player_save;
-            
             map_generate(&state->map, &state->registry, state->depth);
             compute_fov(state);
             return;
@@ -197,23 +190,21 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
             } else {
                 game_log(state, "You return to the previous level.");
                 state->depth--;
-                
                 Entity player_save = *e;
                 game_free(state);
                 state->map.tiles = malloc(sizeof(Tile) * state->map.width * state->map.height);
                 state->registry.count = 0;
                 for (int i = 0; i < MAX_ENTITIES; i++) state->registry.entities[i].active = false;
                 state->registry.entities[state->registry.count++] = player_save;
-                
                 map_generate(&state->map, &state->registry, state->depth);
                 compute_fov(state);
             }
             return;
         }
 
-        if (target_tile->type == TILE_TRIGGER) {
+        if (target_tile->type == TILE_KEY) {
             int id = target_tile->link_id;
-            game_log(state, "You triggered a mechanism!");
+            game_log(state, "You found a keycard!");
             for (int i = 0; i < state->map.width * state->map.height; i++) {
                 if (state->map.tiles[i].link_id == id && state->map.tiles[i].type == TILE_BLOCKER) {
                     state->map.tiles[i].type = TILE_FLOOR;
@@ -224,8 +215,29 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
             target_tile->type = TILE_FLOOR;
             return;
         }
-        if (target_tile->type == TILE_BLOCKER) {
-            game_log(state, "The way is blocked. You need a key or trigger.");
+
+        if (target_tile->type == TILE_TRIGGER) {
+            int id = target_tile->link_id;
+            bool opening = false;
+            // Find first matching blocker to check state
+            for (int i = 0; i < state->map.width * state->map.height; i++) {
+                if (state->map.tiles[i].link_id == id && state->map.tiles[i].type == TILE_BLOCKER) {
+                    opening = state->map.tiles[i].blocks_move;
+                    break;
+                }
+            }
+            game_log(state, opening ? "You toggle the terminal: Access Granted." : "You toggle the terminal: Access Denied.");
+            for (int i = 0; i < state->map.width * state->map.height; i++) {
+                if (state->map.tiles[i].link_id == id && state->map.tiles[i].type == TILE_BLOCKER) {
+                    state->map.tiles[i].blocks_move = !state->map.tiles[i].blocks_move;
+                    state->map.tiles[i].blocks_sight = !state->map.tiles[i].blocks_sight;
+                }
+            }
+            return;
+        }
+
+        if (target_tile->type == TILE_BLOCKER && target_tile->blocks_move) {
+            game_log(state, "The way is blocked.");
             return;
         }
     }
@@ -416,10 +428,13 @@ void game_render(GameState* state, Terminal* term) {
                     glyph = '#';
                 } else if (tile->type == TILE_BLOCKER) {
                     fg = (SDL_Color){255, 0, 0, 255};
-                    glyph = 'X';
+                    glyph = tile->blocks_move ? 'X' : '/';
                 } else if (tile->type == TILE_TRIGGER) {
                     fg = (SDL_Color){0, 255, 255, 255};
-                    glyph = '/';
+                    glyph = '&';
+                } else if (tile->type == TILE_KEY) {
+                    fg = (SDL_Color){255, 255, 0, 255};
+                    glyph = 'k';
                 } else if (tile->type == TILE_STAIRS_DOWN) {
                     fg = (SDL_Color){255, 255, 255, 255};
                     glyph = '>';
@@ -436,10 +451,13 @@ void game_render(GameState* state, Terminal* term) {
                     glyph = '#';
                 } else if (tile->type == TILE_BLOCKER) {
                     fg = (SDL_Color){100, 0, 0, 255};
-                    glyph = 'X';
+                    glyph = tile->blocks_move ? 'X' : '/';
                 } else if (tile->type == TILE_TRIGGER) {
                     fg = (SDL_Color){0, 100, 100, 255};
-                    glyph = '/';
+                    glyph = '&';
+                } else if (tile->type == TILE_KEY) {
+                    fg = (SDL_Color){100, 100, 0, 255};
+                    glyph = 'k';
                 } else if (tile->type == TILE_STAIRS_DOWN) {
                     fg = (SDL_Color){100, 100, 100, 255};
                     glyph = '>';
