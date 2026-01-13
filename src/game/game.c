@@ -64,40 +64,53 @@ void game_move_player(GameState* state, int dx, int dy) {
 }
 
 void game_update(GameState* state) {
-    bool player_needs_input = false;
+    while (state->is_running) {
+        Entity* actor = NULL;
+        int max_energy = -1;
 
-    while (!player_needs_input && state->is_running) {
+        // Find the entity with the most energy
         for (int i = 0; i < state->registry.count; i++) {
             Entity* e = &state->registry.entities[i];
             if (!e->active) continue;
-
-            // If entity has enough energy to act
-            if (e->energy >= ACTION_COST) {
-                if (e->components & COMP_PLAYER) {
-                    // Process player command
-                    if (state->next_command != CMD_NONE) {
-                        switch (state->next_command) {
-                            case CMD_MOVE_UP:    game_move_player(state, 0, -1); break;
-                            case CMD_MOVE_DOWN:  game_move_player(state, 0, 1);  break;
-                            case CMD_MOVE_LEFT:  game_move_player(state, -1, 0); break;
-                            case CMD_MOVE_RIGHT: game_move_player(state, 1, 0);  break;
-                            case CMD_WAIT:       e->energy -= ACTION_COST;       break;
-                            default: break;
-                        }
-                        state->next_command = CMD_NONE;
-                    } else {
-                        // Stop simulation and wait for player input
-                        player_needs_input = true;
-                        return;
-                    }
-                } else if (e->components & COMP_AI) {
-                    // Future AI logic here
-                    e->energy -= ACTION_COST;
-                }
-            } else {
-                // Gain energy based on speed
-                e->energy += e->speed;
+            if (e->energy > max_energy) {
+                max_energy = e->energy;
+                actor = e;
             }
+        }
+
+        // If no one has enough energy to act, increment everyone
+        if (!actor || actor->energy < ACTION_COST) {
+            for (int i = 0; i < state->registry.count; i++) {
+                Entity* e = &state->registry.entities[i];
+                if (e->active) {
+                    e->energy += e->speed;
+                }
+            }
+            continue; 
+        }
+
+        // An entity is ready to act
+        if (actor->components & COMP_PLAYER) {
+            if (state->next_command != CMD_NONE) {
+                switch (state->next_command) {
+                    case CMD_MOVE_UP:    game_move_player(state, 0, -1); break;
+                    case CMD_MOVE_DOWN:  game_move_player(state, 0, 1);  break;
+                    case CMD_MOVE_LEFT:  game_move_player(state, -1, 0); break;
+                    case CMD_MOVE_RIGHT: game_move_player(state, 1, 0);  break;
+                    case CMD_WAIT:       actor->energy -= ACTION_COST;   break;
+                    default: break;
+                }
+                state->next_command = CMD_NONE;
+            } else {
+                // Wait for player input
+                return;
+            }
+        } else if (actor->components & COMP_AI) {
+            // Placeholder for AI logic
+            actor->energy -= ACTION_COST;
+        } else {
+            // Fallback for active entities without logic
+            actor->energy -= ACTION_COST;
         }
     }
 }
