@@ -9,6 +9,13 @@ typedef enum {
     DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT
 } Direction;
 
+typedef enum {
+    STATE_IDLE,
+    STATE_APPROACH,
+    STATE_FLEE,
+    STATE_RECOVER
+} AIState;
+
 typedef struct { 
     int x, y; 
     Direction facing; 
@@ -39,7 +46,7 @@ typedef struct {
 
 typedef struct { 
     int type; 
-    int state; 
+    AIState state; 
     int timer; 
 } AI;
 
