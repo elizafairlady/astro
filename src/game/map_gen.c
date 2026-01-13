@@ -5,10 +5,12 @@
 static void apply_room_to_map(Map* map, Rect room) {
     for (int y = room.y; y < room.y + room.h; y++) {
         for (int x = room.x; x < room.x + room.w; x++) {
-            int index = y * map->width + x;
-            map->tiles[index].type = TILE_FLOOR;
-            map->tiles[index].blocks_move = false;
-            map->tiles[index].blocks_sight = false;
+            if (x >= 0 && x < map->width && y >= 0 && y < map->height) {
+                int index = y * map->width + x;
+                map->tiles[index].type = TILE_FLOOR;
+                map->tiles[index].blocks_move = false;
+                map->tiles[index].blocks_sight = false;
+            }
         }
     }
 }
@@ -17,10 +19,12 @@ static void h_line(Map* map, int x1, int x2, int y) {
     int start = x1 < x2 ? x1 : x2;
     int end = x1 < x2 ? x2 : x1;
     for (int x = start; x <= end; x++) {
-        int index = y * map->width + x;
-        map->tiles[index].type = TILE_FLOOR;
-        map->tiles[index].blocks_move = false;
-        map->tiles[index].blocks_sight = false;
+        if (x >= 0 && x < map->width && y >= 0 && y < map->height) {
+            int index = y * map->width + x;
+            map->tiles[index].type = TILE_FLOOR;
+            map->tiles[index].blocks_move = false;
+            map->tiles[index].blocks_sight = false;
+        }
     }
 }
 
@@ -28,10 +32,12 @@ static void v_line(Map* map, int y1, int y2, int x) {
     int start = y1 < y2 ? y1 : y2;
     int end = y1 < y2 ? y2 : y1;
     for (int y = start; y <= end; y++) {
-        int index = y * map->width + x;
-        map->tiles[index].type = TILE_FLOOR;
-        map->tiles[index].blocks_move = false;
-        map->tiles[index].blocks_sight = false;
+        if (x >= 0 && x < map->width && y >= 0 && y < map->height) {
+            int index = y * map->width + x;
+            map->tiles[index].type = TILE_FLOOR;
+            map->tiles[index].blocks_move = false;
+            map->tiles[index].blocks_sight = false;
+        }
     }
 }
 
@@ -56,8 +62,10 @@ void map_generate(Map* map, EntityRegistry* registry) {
     for (int i = 0; i < max_rooms; i++) {
         int w = min_size + rand() % (max_size - min_size + 1);
         int h = min_size + rand() % (max_size - min_size + 1);
-        int x = rand() % (map->width - w - 1) + 1;
-        int y = rand() % (map->height - h - 1) + 1;
+        
+        // Ensure rooms have at least a 1-tile border from the map edge
+        int x = rand() % (map->width - w - 2) + 1;
+        int y = rand() % (map->height - h - 2) + 1;
 
         Rect new_room = {x, y, w, h};
         bool intersects = false;

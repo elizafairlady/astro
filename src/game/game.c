@@ -23,8 +23,11 @@ void compute_fov(GameState* state) {
     }
 
     // Player's own tile is visible
-    state->map.tiles[player->y * state->map.width + player->x].visible = true;
-    state->map.tiles[player->y * state->map.width + player->x].explored = true;
+    int p_idx = player->y * state->map.width + player->x;
+    if (p_idx >= 0 && p_idx < state->map.width * state->map.height) {
+        state->map.tiles[p_idx].visible = true;
+        state->map.tiles[p_idx].explored = true;
+    }
 
     // Compute 8 octants
     for (int octant = 0; octant < 8; octant++) {
@@ -218,7 +221,12 @@ void game_update(GameState* state) {
                 int dy = player->y - actor->y;
                 float dist = sqrtf((float)(dx*dx + dy*dy));
 
-                bool can_see = (dist <= actor->vision_radius) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
+                // Bounds check before accessing map tiles
+                int actor_idx = actor->y * state->map.width + actor->x;
+                bool can_see = false;
+                if (actor_idx >= 0 && actor_idx < state->map.width * state->map.height) {
+                    can_see = (dist <= actor->vision_radius) && state->map.tiles[actor_idx].visible;
+                }
                 bool can_hear = (dist <= actor->hearing_radius);
 
                 if (actor->type == ET_RAT && (can_see || can_hear)) {
@@ -306,8 +314,11 @@ void game_render(GameState* state, Terminal* term) {
     for (int i = 0; i < state->registry.count; i++) {
         Entity* e = &state->registry.entities[i];
         if (e->active && (e->components & COMP_RENDER) && (e->components & COMP_POSITION)) {
-            if (state->map.tiles[e->y * state->map.width + e->x].visible) {
-                terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 255});
+            int e_idx = e->y * state->map.width + e->x;
+            if (e_idx >= 0 && e_idx < state->map.width * state->map.height) {
+                if (state->map.tiles[e_idx].visible) {
+                    terminal_put(term, e->x, e->y, e->glyph, e->color, (SDL_Color){0, 0, 0, 255});
+                }
             }
         }
     }
