@@ -166,6 +166,30 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
     else if (dy > 0) e->facing = DIR_DOWN;
     else if (dy < 0) e->facing = DIR_UP;
 
+    Tile* target_tile = &state->map.tiles[ny * state->map.width + nx];
+
+    // Interaction logic for triggers and blockers
+    if (e->type == ET_PLAYER) {
+        if (target_tile->type == TILE_TRIGGER) {
+            int id = target_tile->link_id;
+            game_log(state, "You triggered a mechanism!");
+            // Unlock all matching blockers
+            for (int i = 0; i < state->map.width * state->map.height; i++) {
+                if (state->map.tiles[i].link_id == id && state->map.tiles[i].type == TILE_BLOCKER) {
+                    state->map.tiles[i].type = TILE_FLOOR;
+                    state->map.tiles[i].blocks_move = false;
+                    state->map.tiles[i].blocks_sight = false;
+                }
+            }
+            target_tile->type = TILE_FLOOR; // Consume trigger
+            return;
+        }
+        if (target_tile->type == TILE_BLOCKER) {
+            game_log(state, "The way is blocked. You need a key or trigger.");
+            return;
+        }
+    }
+
     for (int i = 0; i < state->registry.count; i++) {
         Entity* target = &state->registry.entities[i];
         if (target->active && target != e && target->x == nx && target->y == ny && (target->components & COMP_HEALTH)) {
@@ -188,7 +212,7 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
         }
     }
 
-    if (!state->map.tiles[ny * state->map.width + nx].blocks_move) {
+    if (!target_tile->blocks_move) {
         e->x = nx;
         e->y = ny;
     }
@@ -350,6 +374,12 @@ void game_render(GameState* state, Terminal* term) {
                 if (tile->type == TILE_WALL) {
                     fg = (SDL_Color){(Uint8)(200 * factor), (Uint8)(200 * factor), (Uint8)(200 * factor), 255};
                     glyph = '#';
+                } else if (tile->type == TILE_BLOCKER) {
+                    fg = (SDL_Color){255, 0, 0, 255};
+                    glyph = 'X';
+                } else if (tile->type == TILE_TRIGGER) {
+                    fg = (SDL_Color){0, 255, 255, 255};
+                    glyph = '/';
                 } else {
                     fg = (SDL_Color){(Uint8)(150 * factor), (Uint8)(150 * factor), (Uint8)(150 * factor), 255};
                     glyph = '.';
@@ -358,6 +388,12 @@ void game_render(GameState* state, Terminal* term) {
                 if (tile->type == TILE_WALL) {
                     fg = (SDL_Color){40, 40, 40, 255};
                     glyph = '#';
+                } else if (tile->type == TILE_BLOCKER) {
+                    fg = (SDL_Color){100, 0, 0, 255};
+                    glyph = 'X';
+                } else if (tile->type == TILE_TRIGGER) {
+                    fg = (SDL_Color){0, 100, 100, 255};
+                    glyph = '/';
                 } else {
                     fg = (SDL_Color){30, 30, 30, 255};
                     glyph = '.';
