@@ -108,12 +108,13 @@ void game_init(GameState* state, int width, int height) {
         state->registry.entities[i].active = false;
     }
 
+    // Initialize player first so it's at index 0
     Entity* player = &state->registry.entities[state->registry.count++];
     player->active = true;
     player->type = ET_PLAYER;
     player->components = COMP_POSITION | COMP_RENDER | COMP_PLAYER | COMP_HEALTH;
-    player->x = width / 2;
-    player->y = height / 2;
+    player->x = 0;
+    player->y = 0;
     player->facing = DIR_DOWN;
     player->glyph = '@';
     player->color = (SDL_Color){255, 255, 0, 255};
@@ -149,8 +150,7 @@ static void entity_move_or_attack(GameState* state, Entity* e, int dx, int dy) {
     // Check for combat
     for (int i = 0; i < state->registry.count; i++) {
         Entity* target = &state->registry.entities[i];
-        if (target->active && target->x == nx && target->y == ny && (target->components & COMP_HEALTH)) {
-            // Simple attack logic
+        if (target->active && target != e && target->x == nx && target->y == ny && (target->components & COMP_HEALTH)) {
             target->hp -= 2;
             if (target->hp <= 0) target->active = false;
             return;
@@ -206,7 +206,6 @@ void game_update(GameState* state) {
                 return;
             }
         } else if (actor->components & COMP_AI) {
-            // AI Logic
             Entity* player = NULL;
             for(int i=0; i<state->registry.count; i++) {
                 if (state->registry.entities[i].active && (state->registry.entities[i].components & COMP_PLAYER)) {
@@ -217,18 +216,16 @@ void game_update(GameState* state) {
             if (player) {
                 int dx = player->x - actor->x;
                 int dy = player->y - actor->y;
-                float dist = sqrtf(dx*dx + dy*dy);
+                float dist = sqrtf((float)(dx*dx + dy*dy));
 
                 bool can_see = (dist <= actor->vision_radius) && state->map.tiles[actor->y * state->map.width + actor->x].visible;
                 bool can_hear = (dist <= actor->hearing_radius);
 
                 if (actor->type == ET_RAT && (can_see || can_hear)) {
-                    // Rat runs directly at player
                     int step_x = (dx > 0) ? 1 : (dx < 0 ? -1 : 0);
                     int step_y = (dy > 0) ? 1 : (dy < 0 ? -1 : 0);
                     entity_move_or_attack(state, actor, step_x, step_y);
                 } else if (actor->type == ET_SPIDER && (can_see || can_hear)) {
-                    // Spider tries to get behind player
                     int target_x = player->x;
                     int target_y = player->y;
                     switch(player->facing) {
@@ -239,7 +236,7 @@ void game_update(GameState* state) {
                     }
                     int sdx = target_x - actor->x;
                     int sdy = target_y - actor->y;
-                    if (sdx == 0 && sdy == 0) { // Already behind, attack!
+                    if (sdx == 0 && sdy == 0) {
                         entity_move_or_attack(state, actor, player->x - actor->x, player->y - actor->y);
                     } else {
                         int step_x = (sdx > 0) ? 1 : (sdx < 0 ? -1 : 0);

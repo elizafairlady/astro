@@ -89,7 +89,7 @@ void map_generate(Map* map, EntityRegistry* registry) {
                 }
 
                 // Spawn monsters in rooms (except the first one)
-                if (num_rooms > 0 && registry->count < MAX_ENTITIES) {
+                if (registry->count < MAX_ENTITIES) {
                     int monster_chance = rand() % 100;
                     if (monster_chance < 40) {
                         Entity* m = &registry->entities[registry->count++];
@@ -107,7 +107,7 @@ void map_generate(Map* map, EntityRegistry* registry) {
                             m->type = ET_RAT;
                             m->glyph = 'r';
                             m->color = (SDL_Color){160, 82, 45, 255}; // Brown
-                            m->vision_radius = 10; // Half of player
+                            m->vision_radius = 10; 
                             m->hearing_radius = 15;
                         } else {
                             m->type = ET_SPIDER;
@@ -124,13 +124,14 @@ void map_generate(Map* map, EntityRegistry* registry) {
         }
     }
 
-    // Place player in the first room
-    for (int i = 0; i < registry->count; i++) {
-        if (registry->entities[i].components & COMP_PLAYER) {
-            registry->entities[i].x = rooms[0].x + rooms[0].w / 2;
-            registry->entities[i].y = rooms[0].y + rooms[0].h / 2;
-            registry->entities[i].facing = DIR_DOWN;
-            registry->entities[i].vision_radius = 20;
+    // Place player in the first room if it exists
+    if (num_rooms > 0) {
+        for (int i = 0; i < registry->count; i++) {
+            if (registry->entities[i].active && (registry->entities[i].components & COMP_PLAYER)) {
+                registry->entities[i].x = rooms[0].x + rooms[0].w / 2;
+                registry->entities[i].y = rooms[0].y + rooms[0].h / 2;
+                break;
+            }
         }
     }
 }
