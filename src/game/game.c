@@ -111,6 +111,7 @@ static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int ma
 void game_init(GameState* state, int width, int height) {
     state->is_running = true;
     state->turn_count = 0;
+    state->depth = 1;
     state->next_command = CMD_NONE;
     state->current_scene = SCENE_START;
     
@@ -142,7 +143,7 @@ void game_init(GameState* state, int width, int height) {
     player->max_hp = 30;
     player->vision_radius = 20;
 
-    map_generate(&state->map, &state->registry);
+    map_generate(&state->map, &state->registry, state->depth);
     compute_fov(state);
     game_log(state, "Welcome to Astro!");
 }
@@ -318,8 +319,8 @@ void game_render(GameState* state, Terminal* term) {
 
     // Draw Status Bar
     char stats[128];
-    snprintf(stats, sizeof(stats), " HP: %d/%d | Turn: %d | Pos: %d,%d", 
-             player->hp, player->max_hp, state->turn_count, player->x, player->y);
+    snprintf(stats, sizeof(stats), " HP: %d/%d | Depth: %d | Turn: %d | Pos: %d,%d", 
+             player->hp, player->max_hp, state->depth, state->turn_count, player->x, player->y);
     for (int i = 0; stats[i] != '\0'; i++) {
         terminal_put(term, i, 0, stats[i], (SDL_Color){255, 255, 255, 255}, (SDL_Color){50, 50, 50, 255});
     }

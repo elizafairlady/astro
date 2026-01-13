@@ -28,6 +28,7 @@ typedef struct {
     EntityRegistry registry;
     bool is_running;
     uint32_t turn_count;
+    int depth;
     Command next_command;
     char messages[MAX_MESSAGES][MSG_LEN];
     Scene current_scene;

@@ -8,6 +8,6 @@ typedef struct {
     int x, y, w, h;
 } Rect;
 
-void map_generate(Map* map, EntityRegistry* registry);
+void map_generate(Map* map, EntityRegistry* registry, int depth);
 
 #endif
