@@ -9,6 +9,7 @@ SRC = main.c \
       src/game/systems/ai_system.c \
       src/game/systems/movement_system.c \
       src/game/systems/interaction_system.c \
+      src/game/systems/world_system.c \
       src/game/view/render_system.c
 
 OBJ = $(SRC:.c=.o)
@@ -30,6 +31,7 @@ src/game/map_gen.o: src/game/map_gen.c src/game/map_gen.h src/game/entity.h src/
 src/game/systems/ai_system.o: src/game/systems/ai_system.c src/game/game.h
 src/game/systems/movement_system.o: src/game/systems/movement_system.c src/game/game.h
 src/game/systems/interaction_system.o: src/game/systems/interaction_system.c src/game/game.h
+src/game/systems/world_system.o: src/game/systems/world_system.c src/game/game.h
 src/game/view/render_system.o: src/game/view/render_system.c src/game/game.h
 main.o: main.c src/core/terminal.h src/game/game.h
 
