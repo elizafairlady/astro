@@ -423,6 +423,7 @@ static void render_inventory(GameState* state, Terminal* term) {
     SDL_Color white = {255, 255, 255, 255};
     SDL_Color yellow = {255, 255, 0, 255};
     SDL_Color black = {0, 0, 0, 255};
+    SDL_Color gray = {150, 150, 150, 255};
 
     int win_w = 30, win_h = 15;
     int win_x = (term->width_in_tiles - win_w) / 2;
