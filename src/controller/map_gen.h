@@ -1,8 +1,8 @@
 #ifndef MAP_GEN_H
 #define MAP_GEN_H
 
-#include "world.h"
-#include "entity.h"
+#include "../model/world.h"
+#include "../model/entity.h"
 
 typedef struct {
     int x, y, w, h;

@@ -1,3 +1,4 @@
+#include "world_system.h"
 #include "../game.h"
 
 void system_projectiles(GameState* state) {

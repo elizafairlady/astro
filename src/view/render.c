@@ -1,4 +1,5 @@
-#include "../game.h"
+#include "render.h"
+#include "../model/world.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -28,7 +29,7 @@ static void render_map(GameState* state, Terminal* term) {
                 float factor = fmaxf(0.2f, 1.0f - (dist / 20.0f));
                 switch(t->type) {
                     case TILE_WALL: glyph = '#'; fg = (SDL_Color){(Uint8)(200*factor), (Uint8)(200*factor), (Uint8)(200*factor), 255}; break;
-                    case TILE_BLOCKER: glyph = t->blocks_move ? 'X' : '/'; fg = game_get_link_color(t->link_id); break;
+                    case TILE_BLOCKER: glyph = t->blocks_move ? 'X' : '/'; fg = link_color(t->link_id); break;
                     case TILE_STAIRS_DOWN: glyph = '>'; fg = white; break;
                     case TILE_STAIRS_UP: glyph = '<'; fg = white; break;
                     case TILE_PRESSURE_PLATE: glyph = '_'; fg = (SDL_Color){150, 150, 150, 255}; break;
@@ -37,7 +38,7 @@ static void render_map(GameState* state, Terminal* term) {
             } else {
                 switch(t->type) {
                     case TILE_WALL: glyph = '#'; break;
-                    case TILE_BLOCKER: glyph = t->blocks_move ? 'X' : '/'; fg = game_get_link_color(t->link_id); fg.r/=2; fg.g/=2; fg.b/=2; break;
+                    case TILE_BLOCKER: glyph = t->blocks_move ? 'X' : '/'; fg = link_color(t->link_id); fg.r/=2; fg.g/=2; fg.b/=2; break;
                     case TILE_STAIRS_DOWN: glyph = '>'; break;
                     case TILE_STAIRS_UP: glyph = '<'; break;
                     default: glyph = '.'; break;
@@ -60,14 +61,14 @@ void game_render(GameState* state, Terminal* term) {
         }
         if (state->current_scene == SCENE_INVENTORY) {
             int win_w = 40, win_h = 15, win_x = (term->width_in_tiles - win_w) / 2, win_y = (term->height_in_tiles - win_h) / 2;
-            SDL_Color yellow = {255, 255, 0, 255}, white = {255, 255, 255, 255}, gray = {150, 150, 150, 255};
+            SDL_Color yellow = {255, 255, 0, 255}, gray = {150, 150, 150, 255};
             for (int y = 0; y < win_h; y++) for (int x = 0; x < win_w; x++) terminal_put(term, win_x + x, win_y + y, ' ', (SDL_Color){0,0,0,255}, (SDL_Color){20,20,20,255});
             draw_text(term, win_x + 1, win_y + 1, "INVENTORY", yellow, (SDL_Color){20,20,20,255});
             Inventory* inv = &state->registry.inv[0];
             for (int i = 0; i < inv->count; i++) {
                 int item_id = inv->items[i];
                 char buf[64]; 
-                const char* name = (state->registry.ai[item_id].type == ET_KEY) ? game_get_link_color_name(state->registry.ai[item_id].timer) : "Health";
+                const char* name = (state->registry.ai[item_id].type == ET_KEY) ? link_color_name(state->registry.ai[item_id].timer) : "Health";
                 const char* suffix = (state->registry.ai[item_id].type == ET_KEY) ? " Keycard" : " Potion";
                 snprintf(buf, sizeof(buf), "%c %s%s", (i == state->inventory_cursor ? '>' : '-'), name, suffix);
                 draw_text(term, win_x + 1, win_y + 3 + i, buf, (i == state->inventory_cursor ? yellow : state->registry.render[item_id].color), (SDL_Color){20,20,20,255});

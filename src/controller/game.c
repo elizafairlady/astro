@@ -1,46 +1,14 @@
 #include "game.h"
 #include "map_gen.h"
+#include "systems/fov_system.h"
+#include "systems/ai_system.h"
+#include "systems/movement_system.h"
+#include "systems/interaction_system.h"
+#include "systems/world_system.h"
 #include <stdlib.h>
-#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-
-/* --- SYSTEM PROTOTYPES --- */
-void system_ai_update(GameState* state, int entity_id);
-void system_movement(GameState* state, int entity_id, int dx, int dy);
-void system_handle_stairs(GameState* state, int entity_id, bool down);
-void system_inventory_use(GameState* state);
-void system_inventory_drop(GameState* state);
-void system_projectiles(GameState* state);
-void system_tile_timers(GameState* state);
-
-/* --- CORE ENGINE LOGIC --- */
-
-const char* game_get_link_color_name(int link_id) {
-    switch (link_id) {
-        case 1: return "Red";
-        case 2: return "Blue";
-        case 3: return "Green";
-        case 4: return "Yellow";
-        case 5: return "Magenta";
-        case 6: return "Cyan";
-        default: return "Gray";
-    }
-}
-
-SDL_Color game_get_link_color(int link_id) {
-    SDL_Color colors[] = {
-        {255, 50, 50, 255},   // 1: Red
-        {50, 100, 255, 255},  // 2: Blue
-        {50, 255, 50, 255},   // 3: Green
-        {255, 255, 50, 255},  // 4: Yellow
-        {255, 50, 255, 255},  // 5: Magenta
-        {50, 255, 255, 255}   // 6: Cyan
-    };
-    if (link_id >= 1 && link_id <= 6) return colors[link_id - 1];
-    return (SDL_Color){200, 200, 200, 255};
-}
 
 void game_update(GameState* state) {
     if (state->current_scene == SCENE_INVENTORY) {
@@ -101,7 +69,7 @@ void game_update(GameState* state) {
             state->registry.energy[actor_id].energy -= ACTION_COST;
             state->turn_count++;
             state->next_command = CMD_NONE;
-            game_compute_fov(state);
+            system_compute_fov(state);
         } else if (state->registry.mask[actor_id] & COMP_AI) {
             system_ai_update(state, actor_id);
             state->registry.energy[actor_id].energy -= ACTION_COST;
@@ -109,45 +77,6 @@ void game_update(GameState* state) {
             state->registry.energy[actor_id].energy -= ACTION_COST;
         }
     }
-}
-
-static void compute_fov_recursive(Map* map, int pc_x, int pc_y, int dist, int max_dist, float start_slope, float end_slope, int octant) {
-    if (start_slope < end_slope || dist > max_dist) return;
-    bool was_opaque = false;
-    float new_start = start_slope;
-    for (int i = dist; i >= 0; i--) {
-        int dx = 0, dy = 0;
-        switch(octant) {
-            case 0: dx = dist; dy = -i; break; case 1: dx = i; dy = -dist; break;
-            case 2: dx = -i; dy = -dist; break; case 3: dx = -dist; dy = -i; break;
-            case 4: dx = -dist; dy = i; break; case 5: dx = -i; dy = dist; break;
-            case 6: dx = i; dy = dist; break; case 7: dx = dist; dy = i; break;
-        }
-        int mx = pc_x + dx, my = pc_y + dy;
-        if (mx < 0 || mx >= map->width || my < 0 || my >= map->height) continue;
-        float l_slope = (float)(i + 0.5f) / (float)(dist - 0.5f), r_slope = (float)(i - 0.5f) / (float)(dist + 0.5f);
-        if (start_slope < r_slope) continue;
-        if (end_slope > l_slope) break;
-        if (dist*dist + i*i <= max_dist*max_dist) {
-            map->tiles[my * map->width + mx].visible = map->tiles[my * map->width + mx].explored = true;
-        }
-        if (was_opaque) {
-            if (map->tiles[my * map->width + mx].blocks_sight) new_start = r_slope;
-            else { was_opaque = false; start_slope = new_start; }
-        } else if (map->tiles[my * map->width + mx].blocks_sight && dist < max_dist) {
-            compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, l_slope, octant);
-            was_opaque = true; new_start = r_slope;
-        }
-    }
-    if (!was_opaque && dist < max_dist) compute_fov_recursive(map, pc_x, pc_y, dist + 1, max_dist, start_slope, end_slope, octant);
-}
-
-void game_compute_fov(GameState* state) {
-    int p_id = 0;
-    for (int i = 0; i < state->map.width * state->map.height; i++) state->map.tiles[i].visible = false;
-    state->map.tiles[state->registry.pos[p_id].y * state->map.width + state->registry.pos[p_id].x].visible = true;
-    state->map.tiles[state->registry.pos[p_id].y * state->map.width + state->registry.pos[p_id].x].explored = true;
-    for (int o = 0; o < 8; o++) compute_fov_recursive(&state->map, state->registry.pos[p_id].x, state->registry.pos[p_id].y, 1, state->registry.senses[p_id].vision, 1.0f, 0.0f, o);
 }
 
 void game_log(GameState* state, const char* fmt, ...) {
@@ -175,7 +104,7 @@ void game_init(GameState* state, int w, int h) {
     state->registry.inv[p_id].count = 0;
 
     map_generate(&state->map, &state->registry, state->depth);
-    game_compute_fov(state);
+    system_compute_fov(state);
 }
 
 void game_free(GameState* state) { free(state->map.tiles); }

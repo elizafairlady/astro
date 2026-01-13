@@ -5,6 +5,10 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// Forward declaration for AI behavior callback
+struct GameState;
+typedef void (*AIBehavior)(struct GameState* state, int entity_id);
+
 typedef enum {
     DIR_UP, DIR_DOWN, DIR_LEFT, DIR_RIGHT
 } Direction;
@@ -45,7 +49,8 @@ typedef struct {
 } Inventory;
 
 typedef struct { 
-    int type; 
+    AIBehavior behavior;
+    int type;      // EntityType for items, unused for AI entities
     AIState state; 
     int timer; 
 } AI;

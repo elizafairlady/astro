@@ -1,5 +1,8 @@
+#include "interaction_system.h"
+#include "fov_system.h"
 #include "../game.h"
 #include "../map_gen.h"
+#include "../../model/world.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
@@ -53,7 +56,7 @@ void system_handle_stairs(GameState* state, int p_id, bool down) {
     state->registry.count = 1;
 
     map_generate(&state->map, &state->registry, state->depth);
-    game_compute_fov(state);
+    system_compute_fov(state);
 }
 
 void system_inventory_use(GameState* state) {
@@ -69,12 +72,19 @@ void system_inventory_use(GameState* state) {
         game_log(state, "Healed 10 HP.");
     } else if (type == ET_KEY) {
         int key_id = state->registry.ai[item_id].timer;
+        bool opened = false;
         for (int i = 0; i < state->map.width * state->map.height; i++) {
             if (state->map.tiles[i].link_id == key_id && state->map.tiles[i].type == TILE_BLOCKER) {
                 state->map.tiles[i].type = TILE_FLOOR;
                 state->map.tiles[i].blocks_move = false;
                 state->map.tiles[i].blocks_sight = false;
+                opened = true;
             }
+        }
+        if (!opened) {
+            game_log(state, "No matching doors for this keycard.");
+            state->current_scene = SCENE_PLAYING;
+            return;
         }
         game_log(state, "Keycard used.");
     }

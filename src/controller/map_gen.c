@@ -1,5 +1,6 @@
 #include "map_gen.h"
-#include "game.h"
+#include "../model/world.h"
+#include "../model/entity.h"
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
@@ -48,25 +49,8 @@ static void cellular_automata_pass(Map* map) {
     memcpy(map->tiles, next, sizeof(Tile) * map->width * map->height); free(next);
 }
 
-static void spawn_entity(EntityRegistry* reg, int x, int y, EntityType type, int link_id) {
-    if (reg->count >= MAX_ENTITIES) return;
-    int id = reg->count++; reg->active[id] = true; reg->pos[id] = (Position){x, y, DIR_DOWN};
-    reg->render[id].glyph = ' '; reg->mask[id] = COMP_POSITION | COMP_RENDER;
-    switch(type) {
-        case ET_RAT: reg->render[id] = (Render){'r', {160,82,45,255}}; reg->mask[id] |= COMP_AI | COMP_HEALTH | COMP_ENERGY | COMP_SENSES; reg->health[id] = (Health){10,10,0}; reg->energy[id] = (Energy){0,80}; reg->senses[id] = (Senses){10,15,0}; reg->ai[id].type = ET_RAT; break;
-        case ET_POTION: reg->render[id] = (Render){'!', {255,0,255,255}}; reg->mask[id] |= COMP_ITEM; reg->ai[id].type = ET_POTION; break;
-        case ET_KEY: 
-            reg->render[id] = (Render){'k', game_get_link_color(link_id)}; 
-            reg->mask[id] |= COMP_ITEM; 
-            reg->ai[id].type = ET_KEY; 
-            reg->ai[id].timer = link_id; 
-            break;
-        case ET_BOULDER: reg->render[id] = (Render){'0', {100,100,100,255}}; reg->mask[id] |= COMP_PUSHABLE; break;
-        default: break;
-    }
-}
-
 static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
+    (void)depth; // Reserved for future depth-based generation
     RoomMeta rooms[30]; int num = 0, next_lid = 1;
     for (int i = 0; i < 30; i++) {
         int w = 5+rand()%6, h = 5+rand()%6, x = rand()%(map->width-w-2)+1, y = rand()%(map->height-h-2)+1;
@@ -96,7 +80,7 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
 
     for (int i=1; i<num; i++) {
         // Gated Rooms (Keys/Doors)
-        if (rand()%100 < 30) {
+        if (rand()%100 < 30 && next_lid <= 16) {
             int lid = next_lid++;
             for (int ry=rooms[i].rect.y-1; ry<=rooms[i].rect.y+rooms[i].rect.h; ry++) {
                 for (int rx=rooms[i].rect.x-1; rx<=rooms[i].rect.x+rooms[i].rect.w; rx++) {
@@ -126,7 +110,7 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
 
             int kx = rooms[key_room].rect.x + 1 + (rand() % (rooms[key_room].rect.w - 2));
             int ky = rooms[key_room].rect.y + 1 + (rand() % (rooms[key_room].rect.h - 2));
-            spawn_entity(reg, kx, ky, ET_KEY, lid);
+            entity_spawn(reg, kx, ky, ET_KEY, lid);
         }
 
         // Pressure Plates and Switches
@@ -150,10 +134,10 @@ static void gen_human_outpost(Map* map, EntityRegistry* reg, int depth) {
 
         // Boulders
         if (rand()%100 < 20) {
-            spawn_entity(reg, rooms[i].rect.x + 2, rooms[i].rect.y + 2, ET_BOULDER, 0);
+            entity_spawn(reg, rooms[i].rect.x + 2, rooms[i].rect.y + 2, ET_BOULDER, 0);
         }
 
-        spawn_entity(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_RAT, 0);
+        entity_spawn(reg, rooms[i].rect.x+1, rooms[i].rect.y+1, ET_RAT, 0);
     }
 }
 

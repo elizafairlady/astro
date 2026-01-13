@@ -1,6 +1,7 @@
+#include "movement_system.h"
+#include "interaction_system.h"
 #include "../game.h"
-
-extern void handle_trigger(GameState* state, Tile* tile);
+#include "../../model/world.h"
 
 void system_movement(GameState* state, int id, int dx, int dy) {
     EntityRegistry* reg = &state->registry;
@@ -53,7 +54,7 @@ void system_movement(GameState* state, int id, int dx, int dy) {
                         reg->inv[id].items[reg->inv[id].count++] = i;
                         reg->active[i] = false;
                         if (reg->ai[i].type == ET_KEY) {
-                            game_log(state, "Picked up %s Keycard.", game_get_link_color_name(reg->ai[i].timer));
+                            game_log(state, "Picked up %s Keycard.", link_color_name(reg->ai[i].timer));
                         } else {
                             game_log(state, "You picked up an item.");
                         }

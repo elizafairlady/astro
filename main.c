@@ -1,8 +1,9 @@
 #include <SDL2/SDL.h>
 #include <stdbool.h>
 #include <time.h>
-#include "core/terminal.h"
-#include "game/game.h"
+#include "src/core/terminal.h"
+#include "src/controller/game.h"
+#include "src/view/render.h"
 
 int main(int argc, char* argv[]) {
     (void)argc;
@@ -82,10 +83,7 @@ int main(int argc, char* argv[]) {
         }
 
         game_update(&game);
-
-        terminal_clear(&term);
         game_render(&game, &term);
-        terminal_render(&term);
     }
 
     game_free(&game);

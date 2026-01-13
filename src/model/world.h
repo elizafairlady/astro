@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <SDL2/SDL.h>
 
 typedef enum {
     TILE_FLOOR,
@@ -31,5 +32,9 @@ typedef struct {
     int height;
     Tile* tiles;
 } Map;
+
+// Link/Puzzle helpers
+const char* link_color_name(int link_id);
+SDL_Color link_color(int link_id);
 
 #endif

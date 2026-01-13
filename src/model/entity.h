@@ -48,4 +48,8 @@ typedef struct {
     int count;
 } EntityRegistry;
 
+// Entity factory
+int entity_spawn(EntityRegistry* reg, int x, int y, EntityType type, int link_id);
+void entity_destroy(EntityRegistry* reg, int id);
+
 #endif
